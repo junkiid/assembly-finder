@@ -159,3 +159,24 @@ h4 .chip.role{font-size:13px;margin-right:2px}
 .rowstar{position:absolute;top:4px;right:4px;width:40px;height:40px;border:0;background:transparent;border-radius:8px;cursor:pointer;font-size:22px;line-height:1;color:var(--muted)}
 .rowstar:hover{background:var(--chip);color:var(--hl-ink)}
 .rowstar.on{color:#C98A00}
+/* 모바일: 정당·위원회 필터를 한 줄에 나란히, '내가 아는 사람만'은 그 아래 줄 */
+@media (max-width:600px){
+  .search select{flex:1 1 calc(50% - 4px);min-width:0}
+  .search .chk{flex:1 1 100%}
+}
+
+/* '내가 아는 사람만' 체크박스는 위쪽 개인/팀 버튼 옆에 둔다 (글씨는 조금 작게) */
+.chk-top{display:inline-flex;align-items:center;gap:5px;font-size:13px;white-space:nowrap}
+.chk-top input{width:16px;height:16px;margin:0}
+/* 모바일 위쪽 한 줄: 변동 안내 · 개인/팀 · 내가 아는 사람만 · 이름 (작게 줄여서 한 줄에) */
+@media (max-width:600px){
+  header .tools{flex-wrap:nowrap;gap:4px;width:100%;align-items:center}
+  header .tools > *{min-width:0;flex:0 0 auto}
+  header .tools .btn{padding:6px 5px;font-size:12px}
+  header .tools .linkbtn{gap:3px}
+  header .tools .dot{min-width:15px;padding:0 4px;font-size:11px}
+  header .tools .seg button{padding:4px 7px;font-size:12px}
+  .chk-top{font-size:11px;gap:2px;flex:1 1 auto;min-width:0;white-space:nowrap;padding:0}
+  .chk-top input{width:14px;height:14px}
+  #authBtn{flex:0 0 auto;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:auto}
+}
