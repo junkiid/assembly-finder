@@ -185,8 +185,8 @@ h4 .chip.role{font-size:13px;margin-right:2px}
 :root{--ch-bg1:#FBE08A;--ch-bg2:#E9B63B;--ch-fg:#4B3300;--ch-bd:#C99319;--sc-bg:#E4E9F2;--sc-fg:#2B3A57;--sc-bd:#A4B1C9}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ch-bg1:#8E6A10;--ch-bg2:#B98A1E;--ch-fg:#FFF4D1;--ch-bd:#D9A93A;--sc-bg:#2B3550;--sc-fg:#DCE5F6;--sc-bd:#5E6F99}}
 :root[data-theme="dark"]{--ch-bg1:#8E6A10;--ch-bg2:#B98A1E;--ch-fg:#FFF4D1;--ch-bd:#D9A93A;--sc-bg:#2B3550;--sc-fg:#DCE5F6;--sc-bd:#5E6F99}
-.rbadge{display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:2px 10px 2px 7px;border-radius:999px;font-family:var(--font-body,inherit);font-size:12px;font-weight:700;letter-spacing:.01em;line-height:1.5;vertical-align:middle;border:1px solid transparent;white-space:nowrap}
-.rbadge svg{flex:none}
-.rbadge.chair{background:linear-gradient(135deg,var(--ch-bg1),var(--ch-bg2));color:var(--ch-fg);border-color:var(--ch-bd);box-shadow:0 1px 0 rgba(255,255,255,.35) inset,0 1px 2px rgba(0,0,0,.18)}
-.rbadge.secy{background:var(--sc-bg);color:var(--sc-fg);border-color:var(--sc-bd)}
-.card h3 .rbadge{font-size:13px;margin-left:10px}
+.rbadge{display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:0 9px 0 7px;border-radius:999px;font-family:var(--font-body,inherit);font-size:12.5px;font-weight:500;line-height:1.6;vertical-align:middle;border:0;white-space:nowrap}
+.rbadge svg{flex:none;width:12px;height:12px}
+.rbadge.chair{background:linear-gradient(135deg,var(--ch-bg1),var(--ch-bg2));color:var(--ch-fg);font-weight:600}
+.rbadge.secy{background:var(--sc-bg);color:var(--sc-fg)}
+.card h3 .rbadge{margin-left:10px}
