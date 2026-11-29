@@ -11,7 +11,7 @@
 
 만드는 파일 (docs/data/):
     members.json  현재 명단 (의원별 정당·사무실·선거구·직책·위원회·보좌진)
-    changes.json  날짜별 변동 내역 (최근 180일, 최신순)
+    changes.json  날짜별 변동 내역 (최근 365일, 최신순)
     meta.json     마지막 갱신 시각, 인원 수
 """
 import argparse
@@ -31,7 +31,7 @@ ENDPOINT = f"https://open.assembly.go.kr/portal/openapi/{SERVICE}"
 KST = timezone(timedelta(hours=9))
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(ROOT, "docs", "data")
-KEEP_DAYS = 180
+KEEP_DAYS = 365
 ROLES = ("보좌관", "비서관", "비서")
 SCALAR_FIELDS = (("party", "정당"), ("role", "직책"), ("office", "사무실"), ("district", "선거구"))
 USER_AGENT = (
