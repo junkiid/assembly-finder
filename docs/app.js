@@ -27,7 +27,7 @@ let mode = lsGet(LS_MODE) === 'team' ? 'team' : 'personal';
 let query = '', party = '', committee = '', lastQuery = '', chgOnly = false, showChanges = false;
 let sb = null, me = null, authOpen = false, authMsg = '', inited = false, lastEmail = '';
 let myMarks = new Set(), myMemos = {}, othersMarks = [], profiles = {}, kmap = {};
-let phones = {}, phonesOk = true, editPhoneKey = '', importState = null;   // 전화번호는 로그인했을 때만 불러오고, 이 브라우저에 저장하지 않는다
+let phones = {}, regs = {}, phonesOk = true, editPhoneKey = '', importState = null;   // 전화번호는 로그인했을 때만 불러오고, 이 브라우저에 저장하지 않는다
 let pending = 0, queue = Promise.resolve();
 const memoTimers = {};
 
@@ -120,6 +120,33 @@ async function persistMoves(ops, memos) {
   r = await sb.from('marks').delete().eq('user_id', me.uid).in('key', olds); if (r.error) throw r.error;
   r = await sb.from('memos').delete().eq('user_id', me.uid).in('key', olds); if (r.error) throw r.error;
 }
+// 전화번호도 같은 규칙으로 따라간다. 번호는 팀 공유라서 누가 접속하든 한 번 옮기면 모두에게 반영된다.
+// 새 의원실 쪽에 이미 번호가 있으면 덮어쓰지 않는다. 등록자 기록(phone_regs)은 DB에서 함께 옮겨진다.
+function planPhoneMoves() {
+  const ops = [];
+  if (!members.length || !changes.length) return ops;
+  const cur = {}; Object.keys(phones).forEach((k) => { cur[k] = 1; });
+  changes.slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).forEach((d) => d.events.forEach((e) => {
+    if (e.type !== 'staff_moved' || !e.from || !e.to) return;
+    const from = 's:' + idOf(e.from.code) + ':' + e.person, to = 's:' + idOf(e.to.code) + ':' + e.person;
+    if (!cur[from] || validKeys[from] || !validKeys[to] || cur[to]) return;
+    delete cur[from]; cur[to] = 1;
+    const prev = ops.find((o) => o.to === from);
+    if (prev) prev.to = to; else ops.push({ from, to });
+  }));
+  return ops.filter((o) => o.from !== o.to);
+}
+async function movePhones() {
+  const ops = planPhoneMoves(); let n = 0;
+  for (const o of ops) {
+    const r = await sb.from('phones').update({ key: o.to, updated_by: me.uid, updated_at: new Date().toISOString() }).eq('key', o.from);
+    if (r.error) continue;   // 다른 팀원이 먼저 옮겼거나 저장 실패: 다음 갱신 때 다시 확인
+    phones[o.to] = phones[o.from]; delete phones[o.from];
+    if (regs[o.from]) { regs[o.to] = regs[o.from]; delete regs[o.from]; }
+    n++;
+  }
+  return n;
+}
 /* ---------- 전화번호 (팀 공유, 로그인한 팀원에게만 보임) ---------- */
 const digitsOf = (v) => String(v || '').replace(/\D/g, '');
 function fmtPhone(v) {
@@ -135,6 +162,19 @@ const canDial = () => !!(window.matchMedia && window.matchMedia('(hover: none) a
 const ICON_MOBILE = '<svg class="ico-mobile" viewBox="0 0 16 16" width="12" height="14" aria-hidden="true"><path fill="currentColor" d="M5 .8h6a1.7 1.7 0 0 1 1.7 1.7v11A1.7 1.7 0 0 1 11 15.2H5a1.7 1.7 0 0 1-1.7-1.7v-11A1.7 1.7 0 0 1 5 .8zm0 1.5a.2.2 0 0 0-.2.2V12h6.4V2.5a.2.2 0 0 0-.2-.2H5zm3 10.7a.8.8 0 1 0 0 1.6.8.8 0 0 0 0-1.6z"/></svg>';
 const telLink = (p) => canDial() ? '<a class="tel" href="tel:' + esc(digitsOf(p)) + '" title="눌러서 전화 걸기">' + ICON_MOBILE + esc(p) + '</a>'
   : '<span class="tel plain">' + ICON_MOBILE + esc(p) + '</span>';
+// 이 번호를 등록한 팀원 (여러 명이 같은 번호를 등록했으면 모두). 다른 번호를 등록한 팀원이 있으면 따로 알려 준다.
+const whoName = (uid) => (me && uid === me.uid ? '나' : profiles[uid] || '팀원');
+function regLine(key) {
+  const p = phoneOf(key); if (!p) return '';
+  const list = (regs[key] || []).slice().sort((a, b) => (a.at < b.at ? -1 : 1));
+  const same = list.filter((r) => r.phone === p), diff = list.filter((r) => r.phone !== p);
+  let names = same.map((r) => whoName(r.uid));
+  if (!names.length && phones[key].by) names = [whoName(phones[key].by)];
+  let h = names.length ? '<div class="regline">등록: ' + esc(names.join(', ')) + '</div>' : '';
+  const groups = {}; diff.forEach((r) => { (groups[r.phone] = groups[r.phone] || []).push(whoName(r.uid)); });
+  Object.keys(groups).forEach((ph) => { h += '<div class="regline other">다른 번호 ' + esc(ph) + ' (' + esc(groups[ph].join(', ')) + ')</div>'; });
+  return h;
+}
 function phoneLine(key, name) {
   if (!me || !phonesOk) return '';
   const p = phoneOf(key);
@@ -142,7 +182,7 @@ function phoneLine(key, name) {
     return '<form class="phoneedit" data-phone-form="' + esc(key) + '"><input type="tel" inputmode="tel" maxlength="20" placeholder="010-0000-0000" value="' + esc(p) + '" aria-label="' + esc(name) + ' 전화번호">'
       + '<button class="btn primary" type="submit">저장</button><button class="btn" type="button" data-phone-cancel="1">취소</button></form>';
   }
-  return p ? '<div class="phoneline">' + telLink(p) + '<button type="button" class="pedit" data-phone-edit="' + esc(key) + '">수정</button></div>'
+  return p ? '<div class="phoneline">' + telLink(p) + '<button type="button" class="pedit" data-phone-edit="' + esc(key) + '">수정</button></div>' + regLine(key)
     : '<div class="phoneline"><button type="button" class="pedit add" data-phone-edit="' + esc(key) + '">＋ 전화번호</button></div>';
 }
 async function savePhone(key, raw) {
@@ -150,15 +190,22 @@ async function savePhone(key, raw) {
   const p = v ? fmtPhone(v) : '';
   if (v && !p) { setStatus('전화번호 형식을 확인해 주세요. 예: 010-1234-5678', true); return; }
   editPhoneKey = '';
-  if (p) phones[key] = { phone: p, by: me.uid, at: new Date().toISOString() }; else delete phones[key];
+  const at = new Date().toISOString();
+  if (p) {
+    phones[key] = { phone: p, by: me.uid, at };
+    regs[key] = (regs[key] || []).filter((r) => r.uid !== me.uid).concat([{ uid: me.uid, phone: p, at }]);
+  } else { delete phones[key]; delete regs[key]; }
   render(true);
   remote(async () => {
-    const r = p ? await sb.from('phones').upsert({ key, phone: p, updated_by: me.uid, updated_at: new Date().toISOString() })
-      : await sb.from('phones').delete().eq('key', key);
+    let r = p ? await sb.from('phones').upsert({ key, phone: p, updated_by: me.uid, updated_at: at })
+      : await sb.from('phones').delete().eq('key', key);   // 번호를 지우면 등록자 기록도 함께 지워진다
     if (r.error) throw r.error;
+    if (p) { r = await sb.from('phone_regs').upsert({ key, user_id: me.uid, phone: p, at }); if (r.error && !regsMissing(r.error)) throw r.error; }
   });
 }
 
+// 등록자 표(phone_regs)가 아직 없으면 등록자 기록만 건너뛴다
+const regsMissing = (e) => !!e && (e.code === '42P01' || e.code === 'PGRST205' || /phone_regs/.test(e.message || ''));
 /* ---------- 연락처 CSV 가져오기 (리멤버 내보내기 양식) ---------- */
 function parseCsv(t) {
   const rows = []; let row = [], f = '', q = false;
@@ -215,7 +262,7 @@ function buildImport(text) {
     }
     if (row.key) {
       const ex = phones[row.key];
-      if (ex) row.existing = ex.phone === phone ? 'same' : 'diff';
+      if (ex) { row.existing = ex.phone === phone ? 'same' : 'diff'; row.oldPhone = ex.phone; row.upd = false; }
       row.already = myMarks.has(row.key);
     }
   });
@@ -227,7 +274,7 @@ function importHtml() {
   if (!phonesOk) return '<form id="importForm"><label>연락처 파일(CSV) 가져오기</label><p class="hint" style="margin:0">전화번호 저장소가 아직 만들어지지 않았습니다. 관리자가 supabase/phones.sql 을 한 번 실행하면 사용할 수 있습니다.</p></form>';
   let h = '<div class="import"><div class="imptitle">연락처 파일(CSV)로 아는 사람·전화번호 가져오기</div>'
     + '<div class="impfile"><input type="file" id="csvFile" accept=".csv,text/csv" aria-label="연락처 CSV 파일"></div>'
-    + '<p class="hint" style="margin:0">리멤버에서 내보낸 CSV를 고르세요. 파일은 이 브라우저 안에서만 읽습니다. 이름·의원실이 국회 명단과 맞으면 ★ 아는 사람으로 표시하고 휴대폰 번호를 전화번호 칸에 넣습니다. 번호는 팀원에게 공유되고, 이미 있는 번호는 덮어쓰지 않습니다.</p>';
+    + '<p class="hint" style="margin:0">리멤버에서 내보낸 CSV를 고르세요. 파일은 이 브라우저 안에서만 읽습니다. 이름·의원실이 국회 명단과 맞으면 ★ 아는 사람으로 표시하고 휴대폰 번호를 전화번호 칸에 넣습니다. 번호는 팀원에게 공유됩니다. 이미 저장된 번호와 다르면 기본은 그대로 두고, 바꿀 사람만 "새 번호로 바꾸기"를 체크하면 됩니다.</p>';
   const st = importState;
   if (st && st.error) h += '<p class="authmsg">' + esc(st.error) + '</p>';
   if (st && st.rows) {
@@ -235,17 +282,22 @@ function importHtml() {
     const ok = g('ok'), cand = g('cand'), none = g('none');
     const line = (x) => {
       const r = x.r, can = r.status !== 'none';
-      const ex = r.existing === 'diff' ? '<span class="imp-tag warn">기존 번호 유지</span>' : r.existing === 'same' ? '<span class="imp-tag">이미 입력됨</span>' : '';
+      const ex = r.existing === 'same' ? '<span class="imp-tag">이미 입력됨</span>' : '';
       const mk = r.already ? '<span class="imp-tag">이미 ★</span>' : '';
-      return '<label class="imp-row st-' + r.status + (can ? '' : ' off') + '">'
+      // 이미 다른 번호가 있으면: 기존 번호와 새 번호를 나란히 보여 주고, 바꿀지는 사람마다 직접 고른다 (기본은 기존 번호 유지)
+      const upd = r.existing === 'diff' && can ? '<span class="imp-upd"><span class="imp-old">지금 저장된 번호 <b>' + esc(r.oldPhone) + '</b></span>'
+        + '<label class="imp-updchk"><input type="checkbox" data-upd="' + x.i + '"' + (r.upd ? ' checked' : '') + (r.sel ? '' : ' disabled') + '> 새 번호로 바꾸기</label></span>' : '';
+      return '<div class="imp-row st-' + r.status + (can ? '' : ' off') + (upd ? ' has-upd' : '') + '"><label class="imp-main">'
         + (can ? '<input type="checkbox" data-imp="' + x.i + '"' + (r.sel ? ' checked' : '') + '>' : '<span class="imp-x">–</span>')
         + '<span class="imp-nm">' + esc(r.name) + '</span>'
         + '<span class="imp-to">' + (r.m ? esc(r.m.name) + ' 의원실' : esc(r.co || '-')) + '</span>'
         + '<span class="imp-ph">' + esc(r.phone || '-') + '</span>'
-        + '<span class="imp-note">' + esc(r.note) + ex + mk + '</span></label>';
+        + '<span class="imp-note">' + esc(r.note) + ex + mk + '</span></label>' + upd + '</div>';
     };
     const block = (title, cls, list) => list.length ? '<div class="imp-grp ' + cls + '"><h5>' + title + ' <span class="count">' + list.length + '건</span></h5>' + list.map(line).join('') + '</div>' : '';
-    h += '<div class="imp-sum">파일 ' + st.total + '건 · 자동 매칭 ' + ok.length + ' · 확인 필요 ' + cand.length + ' · 명단에 없음 ' + none.length + '</div>'
+    const nDiff = st.rows.filter((r) => r.existing === 'diff' && r.status !== 'none').length;
+    h += '<div class="imp-sum">파일 ' + st.total + '건 · 자동 매칭 ' + ok.length + ' · 확인 필요 ' + cand.length + ' · 명단에 없음 ' + none.length
+      + (nDiff ? ' · <b>번호가 다른 사람 ' + nDiff + '명</b> (바꿀 사람만 "새 번호로 바꾸기"를 체크)' : '') + '</div>'
       + '<div class="imp-list">' + block('자동 매칭 (체크됨)', 'g-ok', ok) + block('확인이 필요한 후보 (직접 체크)', 'g-cand', cand) + block('가져오지 않음', 'g-none', none) + '</div>'
       + '<div class="imp-act"><label class="chk"><input type="checkbox" id="impMark"' + (st.mark ? ' checked' : '') + '> ★ 아는 사람으로도 표시</label>'
       + '<button type="button" class="btn primary" id="impGo"' + (impCount(st) ? '' : ' disabled') + '>가져오기 (' + impCount(st) + '건)</button>'
@@ -258,27 +310,39 @@ async function runImport() {
   const picks = st.rows.filter((r) => r.sel && r.key);
   if (!picks.length) return;
   const newMarks = st.mark ? [...new Set(picks.map((r) => r.key))].filter((k) => !myMarks.has(k)) : [];
-  const newPhones = []; const seen = {};
-  picks.forEach((r) => { if (r.phone && !phones[r.key] && !seen[r.key]) { seen[r.key] = 1; newPhones.push({ key: r.key, phone: r.phone, updated_by: me.uid, updated_at: new Date().toISOString() }); } });
+  const at = new Date().toISOString();
+  const newPhones = [], updPhones = [], regRows = []; const seen = {};
+  picks.forEach((r) => {
+    if (!r.phone || seen[r.key]) return; seen[r.key] = 1;
+    const row = { key: r.key, phone: r.phone, updated_by: me.uid, updated_at: at };
+    if (!phones[r.key]) newPhones.push(row);
+    else if (phones[r.key].phone !== r.phone && r.upd) updPhones.push(row);
+    regRows.push({ key: r.key, user_id: me.uid, phone: r.phone, at });   // 같은 번호든 다른 번호든 '내가 등록한 번호'로 기록
+  });
   importState = { busy: true }; authMsg = '가져오는 중입니다…'; renderAuth();
+  let regFail = false;
   try {
     if (newMarks.length) { const r = await sb.from('marks').insert(newMarks.map((k) => ({ user_id: me.uid, key: k }))); if (r.error && r.error.code !== '23505') throw r.error; }
     if (newPhones.length) { const r = await sb.from('phones').upsert(newPhones, { onConflict: 'key', ignoreDuplicates: true }); if (r.error) throw r.error; }
+    if (updPhones.length) { const r = await sb.from('phones').upsert(updPhones, { onConflict: 'key' }); if (r.error) throw r.error; }
+    if (regRows.length) { const r = await sb.from('phone_regs').upsert(regRows, { onConflict: 'key,user_id' }); if (r.error) { if (regsMissing(r.error)) regFail = true; else throw r.error; } }
   } catch (e) { importState = null; authMsg = '가져오지 못했습니다. (' + (e && e.message) + ')'; renderAuth(); return; }
   newMarks.forEach((k) => myMarks.add(k));
-  newPhones.forEach((p) => { phones[p.key] = { phone: p.phone, by: me.uid, at: p.updated_at }; });
+  newPhones.concat(updPhones).forEach((p) => { phones[p.key] = { phone: p.phone, by: me.uid, at }; });
+  if (!regFail) regRows.forEach((g) => { regs[g.key] = (regs[g.key] || []).filter((x) => x.uid !== me.uid).concat([{ uid: me.uid, phone: g.phone, at }]); });
   cacheWrite(); rebuildKmap();
-  importState = null; authMsg = '★ 표시 ' + newMarks.length + '명, 전화번호 ' + newPhones.length + '건을 가져왔습니다.';
+  importState = null; authMsg = '★ 표시 ' + newMarks.length + '명, 새 전화번호 ' + newPhones.length + '건' + (updPhones.length ? ', 바꾼 번호 ' + updPhones.length + '건' : '') + '을 가져왔습니다.';
   renderAuth(); render(true);
 }
-const sig = () => JSON.stringify([[...myMarks].sort(), othersMarks.map((r) => r.user_id + '|' + r.key).sort(), profiles, Object.keys(phones).map((k) => k + '|' + phones[k].phone).sort()]);
+const sig = () => JSON.stringify([[...myMarks].sort(), othersMarks.map((r) => r.user_id + '|' + r.key).sort(), profiles, Object.keys(phones).map((k) => k + '|' + phones[k].phone).sort(), Object.keys(regs).map((k) => k + '|' + regs[k].map((r) => r.uid + r.phone).sort().join(',')).sort()]);
 
 async function loadRemote() {
-  const [pr, mk, mm, ph] = await Promise.all([
+  const [pr, mk, mm, ph, rg] = await Promise.all([
     sb.from('profiles').select('user_id,name'),
     sb.from('marks').select('user_id,key'),
     sb.from('memos').select('key,memo').eq('user_id', me.uid),
     sb.from('phones').select('key,phone,updated_by,updated_at'),
+    sb.from('phone_regs').select('key,user_id,phone,at'),
   ]);
   const err = pr.error || mk.error || mm.error;
   if (err) { setStatus('팀 데이터를 불러오지 못했습니다: ' + err.message, true); return false; }
@@ -286,6 +350,8 @@ async function loadRemote() {
   // 전화번호 표가 아직 없으면(SQL 미실행) 번호 기능만 끄고 나머지는 그대로 동작한다
   phonesOk = !ph.error; phones = {};
   if (!ph.error) ph.data.forEach((r) => { phones[r.key] = { phone: r.phone, by: r.updated_by, at: r.updated_at }; });
+  regs = {}; if (!rg.error) rg.data.forEach((r) => { (regs[r.key] = regs[r.key] || []).push({ uid: r.user_id, phone: r.phone, at: r.at }); });
+  let movedPh = 0; if (phonesOk) { try { movedPh = await movePhones(); } catch (e) { /* 다음 갱신 때 다시 */ } }
   const mine = new Set(); const others = [];
   mk.data.forEach((r) => { if (r.user_id === me.uid) mine.add(r.key); else others.push(r); });
   const memos = {}; mm.data.forEach((r) => { memos[r.key] = r.memo; });
@@ -313,9 +379,10 @@ async function loadRemote() {
   }
   const ops = planMoves(mine);
   if (ops.length) {
-    try { await persistMoves(ops, memos); applyMoves(ops, mine, memos); setStatus('이동한 보좌진 ' + ops.length + '명의 표시를 새 의원실로 옮겼습니다.'); }
+    try { await persistMoves(ops, memos); applyMoves(ops, mine, memos); movedPh = -movedPh; setStatus('이동한 보좌진 ' + ops.length + '명의 표시' + (movedPh ? '·전화번호' : '') + '를 새 의원실로 옮겼습니다.'); }
     catch (e) { /* 저장 실패 시 옮기지 않고 다음 갱신 때 다시 시도 */ }
   }
+  if (movedPh > 0) setStatus('이동한 보좌진의 전화번호 ' + movedPh + '건을 새 의원실로 옮겼습니다.');
   myMarks = mine; myMemos = memos; othersMarks = others;
   rebuildKmap(); cacheWrite();
   return true;
@@ -343,7 +410,7 @@ async function onSession(session) {
   inited = true;
   if (!uid) {
     const wasIn = !!me;
-    me = null; othersMarks = []; profiles = {}; phones = {}; editPhoneKey = ''; importState = null;
+    me = null; othersMarks = []; profiles = {}; phones = {}; regs = {}; editPhoneKey = ''; importState = null;
     if (wasIn) useLocalCache();
     rebuildKmap();
     if (mode === 'team') mode = 'personal';
@@ -557,7 +624,7 @@ function renderHome() {
       }
     }
   }
-  $('#view').innerHTML = html + (showChanges ? changesHtml() : '');
+  $('#view').innerHTML = (q ? '' : alertHtml()) + html + (showChanges ? changesHtml() : '');
   watchChanges();
 }
 
@@ -661,6 +728,27 @@ function changesHtml() {
   }
   return html + '</section>';
 }
+/* ---------- 내가 아는 사람 변동 알림 (첫 화면 맨 위) ---------- */
+// 내가 ★ 표시한 의원·보좌진이 이동·제외·직급 변경 등으로 달라지면, '확인'을 누를 때까지 첫 화면 위에 알려 준다.
+// 확인한 날짜는 계정(로그인 안 했으면 이 브라우저)별로 이 브라우저에 기억한다. 처음에는 최근 14일 치를 보여 준다.
+const kseenKey = () => 'af-kseen-' + (me ? me.uid : 'local');
+function knownAlerts() {
+  if (!myMarks.size || !changes.length) return [];
+  let since = lsGet(kseenKey());
+  if (!since) { const d = new Date(Date.now() - 14 * 864e5); since = d.toISOString().slice(0, 10); }
+  const out = [];
+  changes.forEach((day) => { if (day.date > since) day.events.forEach((e) => { if (evKeys(e).some((k) => myMarks.has(k))) out.push({ date: day.date, e }); }); });
+  return out;
+}
+const ICON_BELL = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M8 1.2a1 1 0 0 1 1 1v.5a4.3 4.3 0 0 1 3.3 4.2v2.7l1.2 1.7a.6.6 0 0 1-.5 1H3a.6.6 0 0 1-.5-1l1.2-1.7V6.9A4.3 4.3 0 0 1 7 2.7v-.5a1 1 0 0 1 1-1zM6.3 13.4h3.4a1.7 1.7 0 0 1-3.4 0z"/></svg>';
+function alertHtml() {
+  const list = knownAlerts(); if (!list.length) return '';
+  const cap = 5;
+  return '<section class="kalert" aria-live="polite"><div class="kahead"><span class="kaicon">' + ICON_BELL + '</span><b>내가 아는 사람 변동 ' + list.length + '건</b>'
+    + '<button type="button" class="btn small" data-kseen="1">확인</button></div><ul class="kalist">'
+    + list.slice(0, cap).map((x) => { const [tag, tx] = evView(x.e); return '<li><span class="kadate">' + esc(x.date.slice(5).replace('-', '.')) + '</span><span class="tag">' + tag + '</span><span class="tx">' + tx + '</span></li>'; }).join('')
+    + '</ul>' + (list.length > cap ? '<button type="button" class="kamore" data-openchg="1">외 ' + (list.length - cap) + '건 더 · 변동 안내에서 보기</button>' : '') + '</section>';
+}
 let observer = null;
 function watchChanges() {
   if (observer) { observer.disconnect(); observer = null; }
@@ -722,7 +810,8 @@ $('#authpanel').addEventListener('change', async (e) => {
     } catch (err) { importState = { error: '파일을 읽지 못했습니다. (' + (err && err.message) + ')' }; }
     authMsg = ''; renderAuth(); return;
   }
-  if (t.getAttribute && t.getAttribute('data-imp') != null && importState && importState.rows) { importState.rows[+t.getAttribute('data-imp')].sel = t.checked; renderAuth(); return; }
+  if (t.getAttribute && t.getAttribute('data-imp') != null && importState && importState.rows) { const r = importState.rows[+t.getAttribute('data-imp')]; r.sel = t.checked; if (!r.sel) r.upd = false; renderAuth(); return; }
+  if (t.getAttribute && t.getAttribute('data-upd') != null && importState && importState.rows) { importState.rows[+t.getAttribute('data-upd')].upd = t.checked; return; }
   if (t.id === 'impMark' && importState) { importState.mark = t.checked; }
 });
 $('#authpanel').addEventListener('click', async (e) => {
@@ -747,6 +836,12 @@ $('#view').addEventListener('submit', (e) => {
   e.preventDefault(); savePhone(f.getAttribute('data-phone-form'), f.querySelector('input').value);
 });
 $('#view').addEventListener('click', (e) => {
+  if (e.target.closest('[data-kseen]')) { if (changes.length) lsSet(kseenKey(), changes[0].date); render(true); return; }
+  if (e.target.closest('[data-openchg]')) {
+    if (changes.length) lsSet(kseenKey(), changes[0].date);
+    showChanges = true; chgOnly = true; render(true);
+    const el = document.getElementById('changes'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return;
+  }
   const pe = e.target.closest('[data-phone-edit]');
   if (pe) { editPhoneKey = pe.getAttribute('data-phone-edit'); render(true); const i = document.querySelector('.phoneedit input'); if (i) { i.focus({ preventScroll: true }); i.select(); } return; }
   if (e.target.closest('[data-phone-cancel]')) { editPhoneKey = ''; render(true); return; }
