@@ -62,5 +62,7 @@ jobs:
       - uses: actions/upload-pages-artifact@v4
         with:
           path: docs
+      - name: 업로드가 GitHub에 반영될 때까지 잠시 대기
+        run: sleep 15
       - id: deployment
         uses: actions/deploy-pages@v4
