@@ -1,6 +1,18 @@
 {
  "entries": [
   {
+   "date": "2026-11-29",
+   "events": [
+    {
+     "code": "GRP3908I",
+     "name": "문금주",
+     "person": "부지희",
+     "role": "비서",
+     "type": "staff_removed"
+    }
+   ]
+  },
+  {
    "date": "2026-11-28",
    "events": [
     {
