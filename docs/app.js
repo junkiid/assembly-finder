@@ -356,10 +356,15 @@ const rowStar = (key) => {
   const my = myMarks.has(key), what = key.indexOf('m:') === 0 ? '아는 의원' : '아는 사람';
   return '<button type="button" class="rowstar' + (my ? ' on' : '') + '" data-known="' + esc(key) + '" aria-pressed="' + (my ? 'true' : 'false') + '" aria-label="' + what + ' 표시" title="' + what + ' 표시">' + (my ? '★' : '☆') + '</button>';
 };
+// 위원장·간사 뱃지 (국회 API의 '직책' 값이 위원장/간사일 때만 표시)
+const ICON_CHAIR = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M2 5.2l3.1 2.6L8 3.2l2.9 4.6L14 5.2l-1.2 7H3.2L2 5.2zM3.6 13.4h8.8v1.2H3.6z"/></svg>';
+const ICON_SEC = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M4 1.8h8a1 1 0 0 1 1 1V14.5L8 11.3 3 14.5V2.8a1 1 0 0 1 1-1z"/></svg>';
+const dutyBadge = (m) => m.role === '위원장' ? '<span class="rbadge chair" title="위원장">' + ICON_CHAIR + '위원장</span>'
+  : m.role === '간사' ? '<span class="rbadge secy" title="간사">' + ICON_SEC + '간사</span>' : '';
 function memberRow(m, q) {
   const key = 'm:' + m.id, ks = knownStaffCount(m);
   const badges = knownBadge(key) + (ks ? '<span class="chip known">아는 보좌진 ' + ks + '명</span>' : '');
-  return '<div class="rowwrap">' + rowStar(key) + '<a class="row" href="#m-' + esc(m.id) + '"><div class="nm">' + hl(m.name, q) + '</div><div class="sub">'
+  return '<div class="rowwrap">' + rowStar(key) + '<a class="row" href="#m-' + esc(m.id) + '"><div class="nm">' + hl(m.name, q) + dutyBadge(m) + '</div><div class="sub">'
     + pty(m.party) + (m.district ? ' ' + hl(m.district, q) : '') + (roomOf(m.office) ? (m.district ? ' · ' : ' ') + esc(roomOf(m.office)) : '') + '</div>'
     + (badges ? '<div class="badges">' + badges + '</div>' : '') + knowersLine(key) + memoLine(key) + '</a></div>';
 }
@@ -420,7 +425,7 @@ function renderMember(m, keep) {
   }).join('');
   const cm = m.committees.length ? '<div class="chips">' + m.committees.map((c) => '<span class="chip">' + esc(c) + '</span>').join('') + '</div>' : '<p class="empty">등록된 위원회가 없습니다.</p>';
   const teamKnow = mode === 'team' && isKnown(mk) ? '<p class="hint" style="margin:6px 0 0">이 의원을 아는 팀원: ' + esc(knowerNames(mk).join(', ')) + '</p>' : '';
-  $('#view').innerHTML = '<a class="back" href="#">← 목록으로</a><article class="card"><h3>' + esc(m.name) + pty(m.party) + '</h3>'
+  $('#view').innerHTML = '<a class="back" href="#">← 목록으로</a><article class="card"><h3>' + esc(m.name) + dutyBadge(m) + pty(m.party) + '</h3>'
     + '<div class="kbar"><button type="button" class="kbtn" data-known="' + esc(mk) + '" aria-pressed="' + (mine ? 'true' : 'false') + '">' + (mine ? '★ 아는 의원' : '☆ 아는 의원으로 표시') + '</button>'
     + (mine ? '<input class="memo" data-memo="' + esc(mk) + '" maxlength="200" placeholder="내 메모 (어디서 알게 됐는지, 연락 이력 등 · 나에게만 보임)" value="' + esc(myMemos[mk] || '') + '" aria-label="의원 메모">' : '') + '</div>'
     + teamKnow
