@@ -190,3 +190,40 @@ h4 .chip.role{font-size:13px;margin-right:2px}
 .rbadge.chair{background:linear-gradient(135deg,var(--ch-bg1),var(--ch-bg2));color:var(--ch-fg);font-weight:600}
 .rbadge.secy{background:var(--sc-bg);color:var(--sc-fg)}
 .card h3 .rbadge{margin-left:10px}
+
+/* 전화번호 (로그인한 팀원에게만 보임) */
+.phoneline{display:flex;align-items:center;gap:8px;margin-top:3px;font-size:13px}
+.tel{color:var(--accent);font-weight:500;text-decoration:none;font-variant-numeric:tabular-nums}
+.tel{display:inline-flex;align-items:center;gap:5px}
+.tel .ico-mobile{flex:none}
+.tel:hover{text-decoration:underline}
+.person.is-known .tel{color:var(--hl-ink)}
+.pedit{border:0;background:transparent;color:var(--muted);font-size:12px;padding:2px 4px;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.pedit.add{text-decoration:none;border:1px dashed var(--line);border-radius:999px;padding:1px 9px}
+.phoneedit{display:flex;gap:6px;margin-top:5px;flex-wrap:wrap}
+.phoneedit input{flex:1 1 140px;min-width:0;padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-size:14px}
+.phoneedit .btn{padding:6px 10px}
+.telplain{font-variant-numeric:tabular-nums}
+/* 연락처 가져오기 */
+.import{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:12px}
+.imptitle{font-size:13.5px;font-weight:600}
+.impfile input{max-width:100%;font-size:13px}
+.imp-sum{font-size:13px;color:var(--muted)}
+.imp-list{max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.imp-grp h5{margin:0;padding:7px 10px;font-size:12.5px;background:var(--chip);position:sticky;top:0}
+.imp-grp.g-ok h5{color:var(--r-sec-fg)}
+.imp-grp.g-cand h5{color:var(--warn-ink)}
+.imp-row{display:grid;grid-template-columns:20px minmax(48px,auto) minmax(0,1fr) auto;gap:2px 8px;align-items:center;padding:7px 10px;border-top:1px solid var(--line);font-size:13px;cursor:pointer}
+.imp-row.off{cursor:default;color:var(--muted)}
+.imp-row input{width:16px;height:16px;margin:0}
+.imp-nm{font-weight:600;white-space:nowrap}
+.imp-ph{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:12.5px}
+.imp-note{grid-column:2/-1;font-size:11.5px;color:var(--muted);display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+.imp-note:empty{display:none}
+.imp-tag{background:var(--chip);border-radius:999px;padding:0 7px;font-size:11px;color:var(--ink)}
+.imp-tag.warn{background:var(--warn-bg);color:var(--warn-ink)}
+.imp-act{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.imp-act .chk{flex:1 1 100%}
+
+.tel.plain{color:var(--ink);font-weight:500;user-select:text}
+.person.is-known .tel.plain{color:var(--hl-ink)}
