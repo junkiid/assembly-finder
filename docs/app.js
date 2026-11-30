@@ -159,6 +159,7 @@ function fmtPhone(v) {
 const phoneOf = (key) => (me && phones[key] ? phones[key].phone : '');
 // 전화 걸기는 휴대폰·태블릿(터치 기기)에서만 링크로 만든다. PC에서는 복사할 수 있는 일반 글자로 보여 준다.
 const canDial = () => !!(window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches);
+const ICON_CAMERA = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" d="M2 5.2c0-.7.5-1.2 1.2-1.2h1.9l1-1.5h3.8l1 1.5h1.9c.7 0 1.2.5 1.2 1.2v6.6c0 .7-.5 1.2-1.2 1.2H3.2c-.7 0-1.2-.5-1.2-1.2z"/><circle cx="8" cy="8.4" r="2.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>';
 const ICON_MOBILE = '<svg class="ico-mobile" viewBox="0 0 16 16" width="12" height="14" aria-hidden="true"><path fill="currentColor" d="M5 .8h6a1.7 1.7 0 0 1 1.7 1.7v11A1.7 1.7 0 0 1 11 15.2H5a1.7 1.7 0 0 1-1.7-1.7v-11A1.7 1.7 0 0 1 5 .8zm0 1.5a.2.2 0 0 0-.2.2V12h6.4V2.5a.2.2 0 0 0-.2-.2H5zm3 10.7a.8.8 0 1 0 0 1.6.8.8 0 0 0 0-1.6z"/></svg>';
 const telLink = (p) => canDial() ? '<a class="tel" href="tel:' + esc(digitsOf(p)) + '" title="눌러서 전화 걸기">' + ICON_MOBILE + esc(p) + '</a>'
   : '<span class="tel plain">' + ICON_MOBILE + esc(p) + '</span>';
@@ -206,6 +207,153 @@ async function savePhone(key, raw) {
 
 // 등록자 표(phone_regs)가 아직 없으면 등록자 기록만 건너뛴다
 const regsMissing = (e) => !!e && (e.code === '42P01' || e.code === 'PGRST205' || /phone_regs/.test(e.message || ''));
+/* ---------- 명함 사진으로 추가 ----------
+   사진 속 글자는 이 휴대폰(브라우저) 안에서 읽는다 (Tesseract.js). 사진은 어디에도 올리거나 저장하지 않는다.
+   처음 한 번 글자 인식 프로그램과 한글 인식 데이터(약 5MB)를 내려받고, 이후에는 브라우저에 보관된 것을 쓴다.
+   읽은 글자에서 휴대폰 번호를 찾고, 국회 명단(의원 이름·의원회관 호실·보좌진 이름)과 맞춰 '누구인지' 후보를 고른다.
+   저장은 확인 화면에서 사람을 고르고 '저장'을 눌렀을 때만 한다 (CSV 가져오기와 같은 규칙). */
+const TESS_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js';
+let cardState = null, ocrWorker = null, ocrLoading = null;
+function loadScript(src) {
+  return new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = () => no(new Error('글자 인식 프로그램을 내려받지 못했습니다. 인터넷 연결을 확인해 주세요.')); document.head.appendChild(sc); });
+}
+async function getOcr(onProg) {
+  if (ocrWorker) return ocrWorker;
+  if (!ocrLoading) ocrLoading = (async () => {
+    if (!window.Tesseract) await loadScript(TESS_URL);
+    const w = await window.Tesseract.createWorker(['kor', 'eng'], 1, { logger: (m) => { if (cardState && cardState.onLog) cardState.onLog(m); } });
+    await w.setParameters({ tessedit_pageseg_mode: '11' });   // 명함처럼 글자가 흩어진 사진에 맞는 방식
+    return w;
+  })();
+  try { ocrWorker = await ocrLoading; } catch (e) { ocrLoading = null; throw e; }
+  return ocrWorker;
+}
+// 사진을 알맞은 크기·흑백으로 바꾼다 (인식이 빨라지고 정확해진다). rot: 시계 방향 회전 각도
+async function cardCanvas(file, rot) {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, 1800 / Math.max(bmp.width, bmp.height));
+  const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
+  const side = rot % 180 !== 0;
+  const c = document.createElement('canvas'); c.width = side ? h : w; c.height = side ? w : h;
+  const g = c.getContext('2d');
+  g.translate(c.width / 2, c.height / 2); g.rotate(rot * Math.PI / 180); g.drawImage(bmp, -w / 2, -h / 2, w, h);
+  const img = g.getImageData(0, 0, c.width, c.height), d = img.data;
+  for (let i = 0; i < d.length; i += 4) { let v = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; v = Math.max(0, Math.min(255, (v - 128) * 1.15 + 128)); d[i] = d[i + 1] = d[i + 2] = v; }
+  g.putImageData(img, 0, 0);
+  if (bmp.close) bmp.close();
+  return c;
+}
+const lev = (a, b) => {   // 글자 하나 정도 잘못 읽은 이름도 찾기 위한 거리 계산
+  const m = a.length, n = b.length; const d = Array.from({ length: m + 1 }, (_, i) => [i].concat(Array(n).fill(0)));
+  for (let j = 1; j <= n; j++) d[0][j] = j;
+  for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[m][n];
+};
+function parseCard(text) {
+  // 숫자 사이에 섞인 O·l 같은 글자를 숫자로 바로잡는다 (예: 010-12O4 → 010-1204)
+  let fixed = String(text || '');
+  for (let k = 0; k < 2; k++) fixed = fixed.replace(/(\d)[Oo]/g, '$10').replace(/[Oo](\d)/g, '0$1').replace(/(\d)[lI|](\d)/g, '$11$2');
+  const flat = fixed.replace(/\s+/g, '');
+  // 휴대폰 번호 (사무실 02-… 번호는 빼고 010 등 휴대폰 번호만)
+  const mobiles = []; const re = /(01[016789])[\s.\-)]*(\d{3,4})[\s.\-]*(\d{4})/g; let x;
+  while ((x = re.exec(fixed))) { const p = fmtPhone(x[1] + x[2] + x[3]); if (p && mobiles.indexOf(p) < 0) mobiles.push(p); }
+  // 의원: 이름이 보이거나, 의원회관 호실이 보이면
+  const mHit = {};
+  members.forEach((m) => { if (m.name.length >= 2 && flat.indexOf(m.name) >= 0) mHit[m.id] = '의원 이름'; });
+  const rooms = fixed.match(/(\d{3,4})\s*호/g) || [];
+  rooms.forEach((r) => { const no = r.replace(/\D/g, ''); members.forEach((m) => { const o = String(m.office || '').match(/(\d+)\s*호/); if (o && o[1] === no && !mHit[m.id]) mHit[m.id] = '의원회관 ' + no + '호'; }); });
+  // 글자 덩어리 (이름 후보)
+  const toks = (fixed.match(/[가-힣]{2,4}/g) || []);
+  const cands = [];
+  staffIdx.forEach((e) => {
+    let sc = 0; const why = [];
+    if (flat.indexOf(e.name) >= 0) { sc += e.name.length >= 3 ? 6 : 4; why.push('이름'); }
+    else if (e.name.length >= 3 && mHit[e.m.id] && toks.some((t) => t.length === e.name.length && lev(t, e.name) === 1)) { sc += 3; why.push('비슷한 이름'); }
+    if (!sc) return;
+    if (mHit[e.m.id]) { sc += 4; why.push(mHit[e.m.id]); }
+    if (flat.indexOf(e.role) >= 0 || flat.indexOf(rl(e.role)) >= 0) { sc += 1; why.push('직급'); }
+    cands.push({ key: e.key, name: e.name, m: e.m, role: e.role, sc, why });
+  });
+  // 이름을 못 읽었어도 의원실을 찾았으면, 그 의원실 보좌진을 모두 고를 수 있게 보여 준다
+  const had = {}; cands.forEach((c) => { had[c.key] = 1; });
+  staffIdx.forEach((e) => {
+    if (!mHit[e.m.id] || had[e.key]) return;
+    const sur = toks.length && (fixed.indexOf(e.name[0]) >= 0) ? 1 : 0;
+    cands.push({ key: e.key, name: e.name, m: e.m, role: e.role, sc: 1 + sur, why: ['같은 의원실'] });
+  });
+  // 의원 본인 명함일 수도 있다
+  Object.keys(mHit).forEach((id) => { const m = memberById[id]; if (mHit[id] === '의원 이름') cands.push({ key: 'm:' + id, name: m.name, m, role: '의원', sc: 5 + (/의원(?!실|회관)/.test(flat) ? 1 : 0), why: ['의원 이름'] }); });
+  cands.sort((a, b) => b.sc - a.sc || a.name.localeCompare(b.name));
+  return { mobiles, cands: cands.slice(0, 8), members: Object.keys(mHit) };
+}
+async function readCard(file, rot) {
+  const st = cardState = { busy: true, file, rot: rot || 0, prog: '사진 준비 중…', pct: 0 };
+  if (st.url) URL.revokeObjectURL(st.url);
+  st.url = URL.createObjectURL(file);
+  st.onLog = (m) => {
+    if (cardState !== st) return;
+    st.prog = m.status === 'recognizing text' ? '글자 읽는 중…' : /load|initializ/.test(m.status) ? '처음 한 번 글자 인식 데이터를 내려받는 중… (잠시만요)' : st.prog;
+    st.pct = m.status === 'recognizing text' ? Math.round((m.progress || 0) * 100) : st.pct;
+    const el = document.getElementById('cardProg'); if (el) el.textContent = st.prog + (st.pct ? ' ' + st.pct + '%' : '');
+  };
+  renderAuth();
+  try {
+    const worker = await getOcr();
+    const canvas = await cardCanvas(file, st.rot);
+    const res = await worker.recognize(canvas);
+    if (cardState !== st) return;
+    const r = parseCard(res.data.text);
+    Object.assign(st, { busy: false, text: res.data.text, mobiles: r.mobiles, cands: r.cands, pick: r.cands.length ? 0 : -1, phone: r.mobiles[0] || '', mark: true, upd: false });
+  } catch (e) { if (cardState !== st) return; st.busy = false; st.error = (e && e.message) || '사진을 읽지 못했습니다.'; }
+  renderAuth();
+}
+function cardHtml() {
+  if (!me || !phonesOk) return '';
+  let h = '<div class="import card-imp"><div class="imptitle">명함 사진으로 추가</div>'
+    + '<label class="btn cardpick"><input type="file" id="cardFile" accept="image/*" hidden>' + ICON_CAMERA + '<span>명함 찍기 / 사진 고르기</span></label>'
+    + '<p class="hint" style="margin:0">사진 속 글자는 이 휴대폰 안에서만 읽고, 사진은 어디에도 올리거나 저장하지 않습니다. 명함을 반듯하게, 글자가 크게 보이게 찍으면 잘 읽힙니다.</p>';
+  const st = cardState;
+  if (!st) return h + '</div>';
+  h += '<div class="cardres">' + (st.url ? '<img class="cardthumb" src="' + st.url + '" alt="고른 명함 사진"' + (st.rot ? ' style="transform:rotate(' + st.rot + 'deg)"' : '') + '>' : '');
+  if (st.busy) return h + '<div class="cardbody"><div class="cardprog" id="cardProg">' + esc(st.prog) + '</div><div class="spin" aria-hidden="true"></div><button type="button" class="btn small" id="cardCancel">취소</button></div></div></div>';
+  if (st.error) return h + '<div class="cardbody"><p class="authmsg">' + esc(st.error) + '</p><button type="button" class="btn" id="cardCancel">닫기</button></div></div></div>';
+  h += '<div class="cardbody">';
+  if (!st.cands.length) {
+    h += '<p class="cardwarn">국회 명단에서 이 명함의 주인을 찾지 못했습니다.' + (st.mobiles.length ? '' : ' 휴대폰 번호도 읽지 못했어요.') + ' 사진이 옆으로 누웠다면 돌려서 다시 읽어 보세요.</p>';
+  } else {
+    h += '<div class="cardq">누구의 명함인가요?</div><div class="cardcands">' + st.cands.map((c, i) => {
+      const who = c.key.indexOf('m:') === 0 ? '국회의원 ' + esc(c.name) : esc(c.name) + ' <span class="cc-sub">' + esc(c.m.name) + ' 의원실 · ' + esc(rl(c.role)) + '</span>';
+      return '<label class="cc' + (i === st.pick ? ' on' : '') + '"><input type="radio" name="cardPick" data-cpick="' + i + '"' + (i === st.pick ? ' checked' : '') + '><span class="cc-nm">' + who + '</span><span class="cc-why">' + esc(c.why.join(' · ')) + (c.why[0] === '같은 의원실' ? '' : ' 일치') + '</span></label>';
+    }).join('') + '<label class="cc' + (st.pick === -1 ? ' on' : '') + '"><input type="radio" name="cardPick" data-cpick="-1"' + (st.pick === -1 ? ' checked' : '') + '><span class="cc-nm">여기 없음 (저장 안 함)</span></label></div>';
+  }
+  const c = st.pick >= 0 ? st.cands[st.pick] : null;
+  const ex = c && phones[c.key];
+  h += '<label class="cardq" for="cardPhone">휴대폰 번호</label><input id="cardPhone" type="tel" inputmode="tel" value="' + esc(st.phone) + '" placeholder="읽지 못했으면 직접 입력">'
+    + (st.mobiles.length > 1 ? '<div class="cardalt">다른 번호도 보여요: ' + st.mobiles.filter((p) => p !== st.phone).map((p) => '<button type="button" class="chip" data-cphone="' + esc(p) + '">' + esc(p) + '</button>').join(' ') + '</div>' : '');
+  if (ex && ex.phone !== fmtPhone(st.phone)) h += '<span class="imp-upd"><span class="imp-old">지금 저장된 번호 <b>' + esc(ex.phone) + '</b></span><label class="imp-updchk"><input type="checkbox" id="cardUpd"' + (st.upd ? ' checked' : '') + '> 새 번호로 바꾸기</label></span>';
+  else if (ex && st.phone && ex.phone === fmtPhone(st.phone)) h += '<div class="cardalt">이미 같은 번호가 저장돼 있습니다.</div>';
+  const can = !!c;
+  h += '<div class="imp-act"><label class="chk"><input type="checkbox" id="cardMark"' + (st.mark ? ' checked' : '') + (c && myMarks.has(c.key) ? ' disabled' : '') + '> ★ 아는 사람으로 표시' + (c && myMarks.has(c.key) ? ' (이미 ★)' : '') + '</label>'
+    + '<button type="button" class="btn primary" id="cardGo"' + (can ? '' : ' disabled') + '>저장</button>'
+    + '<button type="button" class="btn" id="cardRot">↻ 돌려서 다시 읽기</button>'
+    + '<button type="button" class="btn" id="cardCancel">취소</button></div>'
+    + '<details class="cardtext"><summary>읽은 글자 보기</summary><pre>' + esc(st.text || '') + '</pre></details>';
+  return h + '</div></div></div>';
+}
+async function saveCard() {
+  const st = cardState; if (!st || st.pick < 0) return;
+  const c = st.cands[st.pick]; const typed = ($('#cardPhone') || {}).value; if (typed != null) st.phone = typed;
+  const phone = fmtPhone(st.phone);
+  if (st.phone && !phone) { authMsg = '휴대폰 번호 형식이 맞지 않습니다. 확인해 주세요.'; renderAuth(); return; }
+  const ex = phones[c.key];
+  if (!phone && !(st.mark && !myMarks.has(c.key))) { authMsg = '저장할 내용이 없습니다. (번호가 비어 있고 이미 ★ 표시된 사람)'; renderAuth(); return; }
+  if (st.url) URL.revokeObjectURL(st.url);
+  cardState = null;
+  importState = { rows: [{ key: c.key, name: c.name, phone, sel: true, upd: !!(ex && phone && ex.phone !== phone && st.upd) }], mark: st.mark };
+  await runImport();
+  if (/가져왔습니다/.test(authMsg)) authMsg = c.name + ' 님을 저장했습니다. (' + authMsg.replace(/을 가져왔습니다\.$/, '') + ')';
+  renderAuth();
+}
 /* ---------- 연락처 CSV 가져오기 (리멤버 내보내기 양식) ---------- */
 function parseCsv(t) {
   const rows = []; let row = [], f = '', q = false;
@@ -410,7 +558,7 @@ async function onSession(session) {
   inited = true;
   if (!uid) {
     const wasIn = !!me;
-    me = null; othersMarks = []; profiles = {}; phones = {}; regs = {}; editPhoneKey = ''; importState = null;
+    me = null; othersMarks = []; profiles = {}; phones = {}; regs = {}; cardState = null; editPhoneKey = ''; importState = null;
     if (wasIn) useLocalCache();
     rebuildKmap();
     if (mode === 'team') mode = 'personal';
@@ -444,7 +592,7 @@ function renderAuth() {
       + '<button class="btn" type="button" id="logout">로그아웃</button></form>'
       + '<form id="pwForm"><label for="newPw">비밀번호 바꾸기</label>'
       + '<input id="newPw" type="password" minlength="8" required autocomplete="new-password" placeholder="새 비밀번호 (8자 이상)">'
-      + '<button class="btn" type="submit">변경</button></form>' + importHtml() + msg;
+      + '<button class="btn" type="submit">변경</button></form>' + cardHtml() + importHtml() + msg;
   }
 }
 async function signInPassword(email, password) {
@@ -803,6 +951,11 @@ $('#authpanel').addEventListener('submit', (e) => {
 });
 $('#authpanel').addEventListener('change', async (e) => {
   const t = e.target;
+  if (t.id === 'cardFile' && t.files && t.files[0]) { authMsg = ''; readCard(t.files[0], 0); return; }
+  if (t.getAttribute && t.getAttribute('data-cpick') != null && cardState) { const v = $('#cardPhone'); if (v) cardState.phone = v.value; cardState.pick = +t.getAttribute('data-cpick'); cardState.upd = false; renderAuth(); return; }
+  if (t.id === 'cardPhone' && cardState) { cardState.phone = t.value; return; }
+  if (t.id === 'cardUpd' && cardState) { cardState.upd = t.checked; return; }
+  if (t.id === 'cardMark' && cardState) { cardState.mark = t.checked; return; }
   if (t.id === 'csvFile' && t.files && t.files[0]) {
     try {
       importState = buildImport(decodeCsv(await t.files[0].arrayBuffer()));
@@ -816,6 +969,11 @@ $('#authpanel').addEventListener('change', async (e) => {
 });
 $('#authpanel').addEventListener('click', async (e) => {
   if (e.target.id === 'impGo') { runImport(); return; }
+  if (e.target.id === 'cardGo') { saveCard(); return; }
+  if (e.target.id === 'cardRot' && cardState && cardState.file) { readCard(cardState.file, ((cardState.rot || 0) + 90) % 360); return; }
+  if (e.target.id === 'cardCancel') { if (cardState && cardState.url) URL.revokeObjectURL(cardState.url); cardState = null; renderAuth(); return; }
+  const cp = e.target.closest && e.target.closest('[data-cphone]');
+  if (cp && cardState) { cardState.phone = cp.getAttribute('data-cphone'); cardState.upd = false; renderAuth(); return; }
   if (e.target.id === 'impCancel') { importState = null; renderAuth(); return; }
   if (e.target.id === 'sendLink') {
     const email = $('#email').value.trim();
