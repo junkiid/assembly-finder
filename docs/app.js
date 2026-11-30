@@ -230,8 +230,51 @@ function adminHtml() {
   if (!isAdmin()) return '';
   return '<div class="import adminbox"><div class="imptitle">관리자</div>'
     + '<label class="chk"><input type="checkbox" id="adminOn"' + (adminOn ? ' checked' : '') + '> 관리자 모드 켜기</label>'
-    + (adminOn ? '<a class="btn" href="#admin" id="statsLink" data-closeauth="1">📊 팀원별 통계 보기</a>' : '')
+    + (adminOn ? '<a class="btn" href="#admin" id="statsLink" data-closeauth="1">📊 팀원별 통계 보기</a>'
+      + '<button type="button" class="btn" id="exportCsv">⬇ 팀 전체 데이터 CSV 내려받기</button>'
+      + '<p class="hint" style="margin:0">의원실·이름·직급·전화번호·등록자·등록일·아는 팀원(★ 표시일)을 한 사람당 한 줄로 내려받습니다. 팀원 메모는 들어가지 않습니다. 전화번호가 들어 있으니 파일 보관에 주의하세요.</p>' : '')
     + '<p class="hint" style="margin:0">켜면 의원 상세 화면에서 팀원이 잘못 단 ★ 표시와 전화번호 등록 기록 옆에 × 버튼이 보입니다. 전화번호는 누가 등록했든 고치거나 지울 수 있습니다. 팀원의 메모는 관리자도 볼 수 없습니다.</p></div>';
+}
+// 팀 전체 데이터 CSV: ★ 표시되었거나 전화번호가 있는 사람마다 한 줄 (엑셀에서 한글이 깨지지 않게 BOM을 붙인다)
+function teamCsv() {
+  const info = {}; staffIdx.forEach((e) => { info[e.key] = e; });
+  const nameOf = (uid) => profiles[uid] || (me && uid === me.uid ? '나' : '팀원');
+  const day = (iso) => { if (!iso) return ''; const d = new Date(iso); if (isNaN(d)) return ''; return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const marks = [...myMarks].map((k) => ({ user_id: me.uid, key: k })).concat(othersMarks);
+  const byKey = {};
+  const K = (k) => byKey[k] || (byKey[k] = { marks: [] });
+  marks.forEach((r) => K(r.key).marks.push(r));
+  Object.keys(phones).forEach((k) => K(k));
+  const rows = Object.keys(byKey).map((k) => {
+    const isM = k.indexOf('m:') === 0, mid = isM ? k.slice(2) : k.split(':')[1], m = memberById[mid];
+    const nm = isM ? (m ? m.name : '') : k.split(':').slice(2).join(':');
+    const e = info[k], ph = phones[k], g = (regs[k] || []).slice().sort((a, b) => (a.at < b.at ? -1 : 1));
+    const same = ph ? g.filter((r) => r.phone === ph.phone) : [], other = ph ? g.filter((r) => r.phone !== ph.phone) : [];
+    const kn = byKey[k].marks.slice().sort((a, b) => ((markAt[a.user_id + '|' + a.key] || '') < (markAt[b.user_id + '|' + b.key] || '') ? -1 : 1));
+    return [m ? m.name + ' 의원실' : '(명단에 없는 의원실)', m ? m.party || '' : '', m ? m.district || '' : '', m ? m.office || '' : '',
+      isM ? '의원' : '보좌진', nm, isM ? (m && m.role ? m.role : '의원') : (e ? rl(e.role) : ''), validKeys[k] ? '현재 명단' : '명단에 없음',
+      ph ? ph.phone : '', same.length ? same.map((r) => nameOf(r.uid)).join(', ') : (ph && ph.by ? nameOf(ph.by) : ''),
+      same.length ? day(same[0].at) : (ph ? day(ph.at) : ''), ph ? day(ph.at) : '',
+      other.map((r) => r.phone + ' (' + nameOf(r.uid) + ', ' + day(r.at) + ')').join('; '),
+      kn.length, kn.map((r) => nameOf(r.user_id) + (markAt[r.user_id + '|' + r.key] ? ' (' + day(markAt[r.user_id + '|' + r.key]) + ')' : '')).join(', ')];
+  });
+  rows.sort((a, b) => a[0].localeCompare(b[0]) || (a[4] === '의원' ? -1 : b[4] === '의원' ? 1 : 0) || a[5].localeCompare(b[5]));
+  const head = ['의원실', '정당', '선거구', '사무실', '구분', '이름', '직급', '명단 상태', '전화번호', '번호 등록자', '첫 등록일', '번호 최종 수정일', '다른 번호 (등록자, 날짜)', '아는 팀원 수', '아는 팀원 (★ 표시일)'];
+  const cell = (v) => { v = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[",\n;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };   // 엑셀 수식으로 읽히지 않게
+  return { text: '﻿' + [head].concat(rows).map((r) => r.map(cell).join(',')).join('\r\n'), n: rows.length };
+}
+async function exportCsv() {
+  if (!adminMode()) return;
+  setStatus('최신 데이터를 불러오는 중…');
+  try { await loadRemote(); } catch (e) { /* 이미 불러온 데이터로 내보낸다 */ }
+  const { text, n } = teamCsv();
+  const d = new Date(), stamp = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'assembly-network_team_' + stamp + '.csv';   // 영문 파일명: 일부 브라우저가 한글 파일명을 'download'로 바꿔 버린다
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  setStatus('팀 전체 데이터 ' + n + '명을 CSV로 내려받았습니다.');
 }
 async function adminDelete(table, key, uid, label) {
   if (!adminMode()) return;
@@ -951,7 +994,8 @@ $('#authpanel').addEventListener('change', async (e) => {
   if (t.id === 'impMark' && importState) { importState.mark = t.checked; }
 });
 $('#authpanel').addEventListener('click', async (e) => {
-  if (e.target.closest('[data-closeauth]')) { authOpen = false; renderAuth(); return; }   // 링크 이동은 그대로, 패널만 닫는다
+  if (e.target.closest('[data-closeauth]')) { authOpen = false; renderAuth(); return; }
+  if (e.target.id === 'exportCsv') { exportCsv(); return; }   // 링크 이동은 그대로, 패널만 닫는다
   if (e.target.id === 'impGo') { runImport(); return; }
   if (e.target.id === 'impCancel') { importState = null; renderAuth(); return; }
   if (e.target.id === 'sendLink') {
