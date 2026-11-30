@@ -555,7 +555,7 @@ function updateMeta() {
   if (mode === 'team') Object.keys(kmap).forEach((k) => { if (validKeys[k] && kmap[k].length) n++; });
   else myMarks.forEach((k) => { if (validKeys[k]) n++; });
   $('#meta').textContent = base + (n ? ' · ' + (mode === 'team' ? '팀이' : '내가') + ' 아는 사람 ' + n + '명' : '');
-  $('#updated').textContent = meta.updatedAt ? '마지막 갱신 ' + fmtTime(meta.updatedAt) + ' (매일 오전 9시 자동 갱신)' : '';
+  $('#updated').textContent = meta.updatedAt ? '마지막 갱신 ' + fmtTime(meta.updatedAt) + ' (매일 오전 중 자동 갱신)' : '';
   const u = unseenCount(), b = $('#chgBadge');
   b.hidden = !u; b.textContent = u;
 }
@@ -708,7 +708,7 @@ function changesHtml() {
   let html = '<section class="changes" id="changes"><div class="chghead"><h2>인력 변동 안내</h2>'
     + '<label class="chk"><input type="checkbox" id="chgKnown"' + (chgOnly ? ' checked' : '') + '> ' + label + '</label></div>'
     + '<p class="hint" style="margin:0 0 12px">' + (meta.updatedAt ? '마지막 갱신 ' + esc(fmtTime(meta.updatedAt)) + '. ' : '')
-    + '매일 오전 9시에 어제와 비교해 달라진 점을 기록합니다.' + (meta.baselineDate ? ' (기준 데이터 ' + esc(meta.baselineDate) + ')' : '') + '</p>';
+    + '매일 오전 중 전날과 비교해 달라진 점을 기록합니다.' + (meta.baselineDate ? ' (기준 데이터 ' + esc(meta.baselineDate) + ')' : '') + '</p>';
   let shownDays = 0;
   changes.forEach((day, i) => {
     const evs = day.events.filter((e) => !chgOnly || evKeys(e).some(isKnown));
