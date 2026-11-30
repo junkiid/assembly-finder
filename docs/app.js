@@ -28,7 +28,7 @@ let query = '', party = '', committee = '', lastQuery = '', chgOnly = false, sho
 let sb = null, me = null, authOpen = false, authMsg = '', inited = false, lastEmail = '';
 let myMarks = new Set(), myMemos = {}, othersMarks = [], profiles = {}, kmap = {};
 // 관리자: Supabase의 admins 표에 등록된 계정. 관리자 모드를 켰을 때만 남의 ★·등록자 기록을 지우는 버튼이 보인다.
-let admins = new Set(), adminOn = false, markAt = {}, statSort = 'people';
+let admins = new Set(), adminOn = false, markAt = {}, statSort = 'people', statUser = '', statTab = 'solo';
 const isAdmin = () => !!(me && admins.has(me.uid));
 const adminMode = () => isAdmin() && adminOn;
 let phones = {}, regs = {}, phonesOk = true, editPhoneKey = '', importState = null;   // 전화번호는 로그인했을 때만 불러오고, 이 브라우저에 저장하지 않는다
@@ -707,7 +707,7 @@ const fact = (k, v) => '<div><dt>' + k + '</dt><dd>' + (v ? esc(v) : '-') + '</d
    지금 명단에 있는 사람만 센다. 명단에서 빠진 사람에게 남은 표시는 '명단 밖'으로 따로 센다. */
 function teamStats() {
   const now = Date.now(), wk = 7 * 864e5, users = {};
-  const U = (id) => users[id] || (users[id] = { id, mem: 0, stf: 0, rooms: new Set(), solo: 0, ph: 0, phOther: 0, out: 0, recent: 0, last: '' });
+  const U = (id) => users[id] || (users[id] = { id, mem: 0, stf: 0, rooms: new Set(), solo: 0, ph: 0, phOther: 0, out: 0, recent: 0, last: '', keys: [], soloKeys: [] });
   Object.keys(profiles).forEach((id) => U(id));
   if (me) U(me.uid);
   const rows = [...myMarks].map((k) => ({ user_id: me ? me.uid : 'me', key: k })).concat(othersMarks);
@@ -717,7 +717,8 @@ function teamStats() {
     const u = U(r.user_id);
     if (!validKeys[r.key]) { u.out++; return; }
     if (r.key.indexOf('m:') === 0) { u.mem++; u.rooms.add(r.key.slice(2)); } else { u.stf++; u.rooms.add(r.key.split(':')[1]); }
-    if (owners[r.key].size === 1) u.solo++;
+    u.keys.push(r.key);
+    if (owners[r.key].size === 1) { u.solo++; u.soloKeys.push(r.key); }
     seen(u, markAt[r.user_id + '|' + r.key]);
   });
   Object.keys(regs).forEach((k) => regs[k].forEach((g) => {
@@ -733,8 +734,31 @@ function teamStats() {
   return { list, team: { people: teamKeys.length, solo: teamKeys.filter((k) => owners[k].size === 1).length, rooms: teamRooms.size,
     phones: Object.keys(phones).filter((k) => validKeys[k]).length, members: members.length }, byParty };
 }
+// 팀원 한 명의 아는 사람 목록: 의원실별로 묶어서 보여 준다 (혼자 아는 사람 / 전체)
+function statDetail(u) {
+  if (!u) return '';
+  const info = {}; staffIdx.forEach((e) => { info[e.key] = e; });
+  const keys = statTab === 'solo' ? u.soloKeys : u.keys;
+  const rooms = {};
+  keys.forEach((k) => {
+    const mid = k.indexOf('m:') === 0 ? k.slice(2) : k.split(':')[1], m = memberById[mid]; if (!m) return;
+    const g = rooms[mid] || (rooms[mid] = { m, self: false, staff: [] });
+    if (k.indexOf('m:') === 0) g.self = true; else if (info[k]) g.staff.push(info[k]);
+  });
+  const order = Object.values(rooms).sort((a, b) => (b.self - a.self) || (b.staff.length - a.staff.length) || a.m.name.localeCompare(b.m.name));
+  const soloSet = new Set(u.soloKeys);
+  const person = (k, nm, role) => '<span class="sp' + (soloSet.has(k) && statTab === 'all' ? ' solo' : '') + '">' + esc(nm) + (role ? '<small>' + esc(role) + '</small>' : '')
+    + (phoneOf(k) ? '<span class="sph">' + telLink(phoneOf(k)) + '</span>' : '') + '</span>';
+  const tab = (t, n, c) => '<button type="button" class="seg-b' + (statTab === t ? ' on' : '') + '" data-stat-tab="' + t + '">' + n + ' <b>' + c + '</b></button>';
+  return '<section class="sec statdet"><h4>' + esc(u.name) + ' <span class="count">' + (statTab === 'solo' ? '팀에서 이 팀원만 아는 사람 — 이 팀원이 떠나면 끊기는 연결' : '이 팀원이 아는 사람 전체 (◆ 혼자 아는 사람)') + '</span></h4>'
+    + '<div class="segrow">' + tab('solo', '혼자 아는 사람', u.soloKeys.length) + tab('all', '아는 사람 전체', u.keys.length) + '<button type="button" class="seg-b x" data-stat-user="">닫기</button></div>'
+    + (order.length ? '<div class="sroomlist">' + order.map((g) => '<div class="sroom"><a class="srname" href="#m-' + esc(g.m.id) + '">' + esc(g.m.name) + ' 의원실</a>' + pty(g.m.party)
+      + '<div class="sppl">' + (g.self ? person('m:' + g.m.id, g.m.name, '의원') : '') + g.staff.map((e) => person(e.key, e.name, rl(e.role))).join('') + '</div></div>').join('') + '</div>'
+      : '<p class="empty">' + (statTab === 'solo' ? '혼자만 아는 사람이 없습니다. 이 팀원이 아는 사람은 모두 다른 팀원도 알고 있어요.' : '아직 ★ 표시한 사람이 없습니다.') + '</p>')
+    + '</section>';
+}
 const STAT_COLS = [['people', '아는 사람'], ['mem', '의원'], ['stf', '보좌진'], ['room', '연결 의원실'], ['solo', '혼자 아는 사람'], ['ph', '등록 번호'], ['recent', '최근 7일'], ['last', '최근 활동'], ['out', '명단 밖']];
-function renderStats() {
+function renderStats(keep) {
   const st = teamStats(), t = st.team;
   const list = st.list.slice().sort((a, b) => statSort === 'name' ? a.name.localeCompare(b.name) : statSort === 'last' ? (b.last > a.last ? 1 : b.last < a.last ? -1 : 0) : (b[statSort] - a[statSort]) || a.name.localeCompare(b.name));
   const pct = (a, b) => (b ? Math.round(a / b * 100) : 0) + '%';
@@ -743,7 +767,7 @@ function renderStats() {
   const fmtD = (iso) => { if (!iso) return '-'; const d = new Date(iso); return (d.getMonth() + 1) + '.' + d.getDate(); };
   const max = Math.max(1, ...list.map((u) => u.people));
   const th = (k, n) => '<th' + (k === statSort ? ' class="on"' : '') + '><button type="button" data-sort="' + k + '">' + n + (k === statSort ? ' ▾' : '') + '</button></th>';
-  const body = list.map((u) => '<tr' + (me && u.id === me.uid ? ' class="mine"' : '') + '><th scope="row">' + esc(u.name) + '</th>'
+  const body = list.map((u) => '<tr class="strow' + (me && u.id === me.uid ? ' mine' : '') + (u.id === statUser ? ' sel' : '') + '" data-stat-user="' + esc(u.id) + '"><th scope="row"><button type="button" class="stname" aria-expanded="' + (u.id === statUser ? 'true' : 'false') + '">' + esc(u.name) + ' <span class="sarr">' + (u.id === statUser ? '▴' : '▾') + '</span></button></th>'
     + '<td><div class="sbar"><span style="width:' + Math.round(u.people / max * 100) + '%"></span><b>' + u.people + '</b></div></td>'
     + '<td>' + u.mem + '</td><td>' + u.stf + '</td><td>' + u.room + '</td><td>' + u.solo + '</td>'
     + '<td>' + u.ph + (u.phOther ? '<small class="sother">+' + u.phOther + '</small>' : '') + '</td><td>' + u.recent + '</td><td>' + fmtD(u.last) + '</td><td class="' + (u.out ? 'warnc' : '') + '">' + u.out + '</td></tr>').join('');
@@ -752,10 +776,11 @@ function renderStats() {
   }).join('');
   $('#view').innerHTML = '<a class="back" href="#">← 목록으로</a><article class="card stats"><h3>팀원별 통계 <span class="rbadge chair">관리자</span></h3>'
     + '<div class="tiles">' + tiles.map((x) => '<div class="tile"><div class="tl">' + x[0] + '</div><div class="tv">' + x[1] + '</div>' + (x[2] ? '<div class="ts">' + x[2] + '</div>' : '') + '</div>').join('') + '</div>'
-    + '<section class="sec"><h4>팀원별 <span class="count">제목을 누르면 정렬</span></h4><div class="stwrap"><table class="sttab"><thead><tr>' + th('name', '팀원') + STAT_COLS.map((c) => th(c[0], c[1])).join('') + '</tr></thead><tbody>' + body + '</tbody></table></div></section>'
+    + '<section class="sec"><h4>팀원별 <span class="count">제목을 누르면 정렬 · 이름을 누르면 아는 사람 목록</span></h4><div class="stwrap"><table class="sttab"><thead><tr>' + th('name', '팀원') + STAT_COLS.map((c) => th(c[0], c[1])).join('') + '</tr></thead><tbody>' + body + '</tbody></table></div></section>'
+    + statDetail(list.find((u) => u.id === statUser))
     + '<section class="sec"><h4>정당별 연결된 의원실 <span class="count">팀원 누구라도 의원·보좌진을 아는 곳</span></h4>' + parties + '</section>'
     + '<p class="hint">아는 사람 = ★ 표시한 의원+보좌진 · 연결 의원실 = 그 팀원이 의원이나 보좌진을 아는 의원실 수 · 혼자 아는 사람 = 팀에서 그 팀원만 ★ 표시한 사람 (그 팀원이 떠나면 끊기는 연결) · 등록 번호 = 그 팀원이 등록한 현재 번호 (+는 다른 번호로 등록) · 최근 7일 = 최근 7일 동안 ★·번호 등록 수 · 명단 밖 = 명단에서 빠진 사람에게 남은 ★. 메모는 통계에 쓰지 않습니다.</p></article>';
-  window.scrollTo(0, 0);
+  if (!keep) window.scrollTo(0, 0);
 }
 /* ---------- 변동 안내 (메인 페이지 맨 아래) ---------- */
 const memberLink = (code, name) => {
@@ -876,7 +901,7 @@ function render(keep) {
   let m = null;
   if (h.indexOf('m-') === 0) { const id = h.slice(2); m = memberById[id] || null; }
   $('#chgLink').hidden = !!m; // 변동 안내는 첫 페이지에서만
-  if (h === 'admin' && adminMode()) renderStats(); else if (m) renderMember(m, keep === true); else renderHome();
+  if (h === 'admin' && adminMode()) renderStats(keep === true); else if (m) renderMember(m, keep === true); else renderHome();
   syncChgBtn();
 }
 function syncChgBtn() {
@@ -957,6 +982,11 @@ $('#view').addEventListener('click', (e) => {
   const pe = e.target.closest('[data-phone-edit]');
   if (pe) { editPhoneKey = pe.getAttribute('data-phone-edit'); render(true); const i = document.querySelector('.phoneedit input'); if (i) { i.focus({ preventScroll: true }); i.select(); } return; }
   if (e.target.closest('[data-phone-cancel]')) { editPhoneKey = ''; render(true); return; }
+  const su = e.target.closest('[data-stat-user]');
+  if (su && !e.target.closest('a')) { const id = su.getAttribute('data-stat-user'); statUser = statUser === id ? '' : id; statTab = 'solo'; render(true);
+    const d = document.querySelector('.statdet'); if (d && statUser) d.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  const stb = e.target.closest('[data-stat-tab]');
+  if (stb) { statTab = stb.getAttribute('data-stat-tab'); render(true); return; }
   const so = e.target.closest('[data-sort]');
   if (so) { statSort = so.getAttribute('data-sort'); render(true); return; }
   const pd = e.target.closest('[data-phone-del]');

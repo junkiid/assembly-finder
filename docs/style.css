@@ -289,3 +289,31 @@ h4 .chip.role{font-size:13px;margin-right:2px}
 .pbar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
 .pbar span{display:block;height:100%;background:var(--accent)}
 .pnum{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted);font-size:12px}
+
+/* 통계: 팀원별 아는 사람 목록 */
+.strow{cursor:pointer}
+.strow.sel th,.strow.sel td{background:color-mix(in srgb,var(--accent) 9%,var(--surface))}
+.stname{all:unset;cursor:pointer;font-weight:700}
+.sarr{font-size:10px;color:var(--muted)}
+.statdet{border:1px solid var(--accent);border-radius:10px;padding:10px 12px;margin-top:10px}
+.segrow{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+.seg-b{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:4px 11px;font-size:12.5px;cursor:pointer}
+.seg-b.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.seg-b.x{margin-left:auto}
+.sroomlist{display:flex;flex-direction:column;gap:8px}
+.sroom{border-top:1px dashed var(--line);padding-top:7px}
+.srname{font-weight:700;font-size:13.5px;margin-right:6px}
+.sppl{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.sp{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:7px;padding:3px 8px;font-size:13px;background:var(--surface)}
+.sp small{color:var(--muted);font-size:11px}
+.sp.solo::before{content:'◆';color:var(--accent);font-size:9px}
+.sph{font-size:12px}
+.sph .tel{font-size:12px}
+/* 통계 화면 다듬기: 제목 줄바꿈, 목록을 한 줄씩 촘촘하게 */
+.stats .sec h4{display:block}
+.stats .sec h4 .count{display:block;margin:2px 0 0;font-weight:400}
+.sroomlist{gap:0}
+.sroom{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:6px 0}
+.sroom .sppl{display:contents}
+.srname{margin-right:0}
+.sroom .chip{font-size:11px}
