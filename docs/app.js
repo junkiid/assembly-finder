@@ -27,6 +27,10 @@ let mode = lsGet(LS_MODE) === 'team' ? 'team' : 'personal';
 let query = '', party = '', committee = '', lastQuery = '', chgOnly = false, showChanges = false;
 let sb = null, me = null, authOpen = false, authMsg = '', inited = false, lastEmail = '';
 let myMarks = new Set(), myMemos = {}, othersMarks = [], profiles = {}, kmap = {};
+// 관리자: Supabase의 admins 표에 등록된 계정. 관리자 모드를 켰을 때만 남의 ★·등록자 기록을 지우는 버튼이 보인다.
+let admins = new Set(), adminOn = false;
+const isAdmin = () => !!(me && admins.has(me.uid));
+const adminMode = () => isAdmin() && adminOn;
 let phones = {}, regs = {}, phonesOk = true, editPhoneKey = '', importState = null;   // 전화번호는 로그인했을 때만 불러오고, 이 브라우저에 저장하지 않는다
 let pending = 0, queue = Promise.resolve();
 const memoTimers = {};
@@ -48,6 +52,13 @@ function rebuildKmap() {
   othersMarks.forEach((r) => { (kmap[r.key] = kmap[r.key] || []).push(r.user_id); });
 }
 const isKnown = (key) => (mode === 'team' ? !!(kmap[key] && kmap[key].length) : myMarks.has(key));
+// 관리자 모드: 아는 팀원 이름 옆에 × (남이 잘못 단 ★ 지우기). 의원 상세 화면에서만 쓴다.
+function knowerHtml(key) {
+  return (kmap[key] || []).slice().sort((a, b) => (a === 'me' ? -1 : b === 'me' ? 1 : 0)).map((id) => {
+    const n = esc(id === 'me' ? '나' : profiles[id] || '팀원');
+    return id !== 'me' && adminMode() ? n + '<button type="button" class="xdel" data-mark-del="' + esc(key) + '|' + esc(id) + '" title="이 팀원의 ★ 표시 지우기" aria-label="' + n + '의 ★ 표시 지우기">×</button>' : n;
+  }).join(', ');
+}
 function knowerNames(key) {
   return (kmap[key] || []).slice().sort((a, b) => (a === 'me' ? -1 : b === 'me' ? 1 : 0))
     .map((id) => (id === 'me' ? '나' : profiles[id] || '팀원'));
@@ -137,7 +148,7 @@ function planPhoneMoves() {
   return ops.filter((o) => o.from !== o.to);
 }
 async function movePhones() {
-  const ops = planPhoneMoves(); let n = 0;
+  const ops = planPhoneMoves().filter((o) => canEditPhone(o.from)); let n = 0;   // 등록자·관리자가 접속하면 옮겨진다
   for (const o of ops) {
     const r = await sb.from('phones').update({ key: o.to, updated_by: me.uid, updated_at: new Date().toISOString() }).eq('key', o.from);
     if (r.error) continue;   // 다른 팀원이 먼저 옮겼거나 저장 실패: 다음 갱신 때 다시 확인
@@ -168,21 +179,30 @@ function regLine(key) {
   const p = phoneOf(key); if (!p) return '';
   const list = (regs[key] || []).slice().sort((a, b) => (a.at < b.at ? -1 : 1));
   const same = list.filter((r) => r.phone === p), diff = list.filter((r) => r.phone !== p);
-  let names = same.map((r) => whoName(r.uid));
-  if (!names.length && phones[key].by) names = [whoName(phones[key].by)];
-  let h = names.length ? '<div class="regline">등록: ' + esc(names.join(', ')) + '</div>' : '';
-  const groups = {}; diff.forEach((r) => { (groups[r.phone] = groups[r.phone] || []).push(whoName(r.uid)); });
-  Object.keys(groups).forEach((ph) => { h += '<div class="regline other">다른 번호 ' + esc(ph) + ' (' + esc(groups[ph].join(', ')) + ')</div>'; });
+  const adm = adminMode();
+  const nm = (r) => esc(whoName(r.uid)) + (adm ? '<button type="button" class="xdel" data-reg-del="' + esc(key) + '|' + esc(r.uid) + '" title="이 등록 기록 지우기" aria-label="' + esc(whoName(r.uid)) + ' 등록 기록 지우기">×</button>' : '');
+  let names = same.map(nm);
+  if (!names.length && phones[key].by) names = [esc(whoName(phones[key].by))];
+  let h = names.length ? '<div class="regline">등록: ' + names.join(', ') + '</div>' : '';
+  const groups = {}; diff.forEach((r) => { (groups[r.phone] = groups[r.phone] || []).push(nm(r)); });
+  Object.keys(groups).forEach((ph) => { h += '<div class="regline other">다른 번호 ' + esc(ph) + ' (' + groups[ph].join(', ') + ')</div>'; });
   return h;
+}
+// 이미 있는 번호는 그 번호를 등록한 팀원과 관리자만 고치거나 지울 수 있다 (빈 칸에 새로 넣는 것은 누구나)
+function canEditPhone(key) {
+  if (!me) return false; const ph = phones[key]; if (!ph) return true;
+  return isAdmin() || ph.by === me.uid || (regs[key] || []).some((r) => r.uid === me.uid);
 }
 function phoneLine(key, name) {
   if (!me || !phonesOk) return '';
   const p = phoneOf(key);
   if (editPhoneKey === key) {
     return '<form class="phoneedit" data-phone-form="' + esc(key) + '"><input type="tel" inputmode="tel" maxlength="20" placeholder="010-0000-0000" value="' + esc(p) + '" aria-label="' + esc(name) + ' 전화번호">'
-      + '<button class="btn primary" type="submit">저장</button><button class="btn" type="button" data-phone-cancel="1">취소</button></form>';
+      + '<button class="btn primary" type="submit">저장</button>' + (p ? '<button class="btn danger" type="button" data-phone-del="' + esc(key) + '">삭제</button>' : '')
+      + '<button class="btn" type="button" data-phone-cancel="1">취소</button></form>';
   }
-  return p ? '<div class="phoneline">' + telLink(p) + '<button type="button" class="pedit" data-phone-edit="' + esc(key) + '">수정</button></div>' + regLine(key)
+  return p ? '<div class="phoneline">' + telLink(p) + (canEditPhone(key) ? '<button type="button" class="pedit" data-phone-edit="' + esc(key) + '">수정</button>'
+      : '<span class="plock" title="번호를 등록한 팀원과 관리자만 고칠 수 있습니다">🔒</span>') + '</div>' + regLine(key)
     : '<div class="phoneline"><button type="button" class="pedit add" data-phone-edit="' + esc(key) + '">＋ 전화번호</button></div>';
 }
 async function savePhone(key, raw) {
@@ -206,6 +226,21 @@ async function savePhone(key, raw) {
 
 // 등록자 표(phone_regs)가 아직 없으면 등록자 기록만 건너뛴다
 const regsMissing = (e) => !!e && (e.code === '42P01' || e.code === 'PGRST205' || /phone_regs/.test(e.message || ''));
+function adminHtml() {
+  if (!isAdmin()) return '';
+  return '<div class="import adminbox"><div class="imptitle">관리자</div>'
+    + '<label class="chk"><input type="checkbox" id="adminOn"' + (adminOn ? ' checked' : '') + '> 관리자 모드 켜기</label>'
+    + '<p class="hint" style="margin:0">켜면 의원 상세 화면에서 팀원이 잘못 단 ★ 표시와 전화번호 등록 기록 옆에 × 버튼이 보입니다. 전화번호는 누가 등록했든 고치거나 지울 수 있습니다. 팀원의 메모는 관리자도 볼 수 없습니다.</p></div>';
+}
+async function adminDelete(table, key, uid, label) {
+  if (!adminMode()) return;
+  if (!window.confirm(label + ' 지울까요? 되돌릴 수 없습니다.')) return;
+  const r = await sb.from(table).delete().eq('key', key).eq('user_id', uid);
+  if (r.error) { setStatus('지우지 못했습니다. (' + r.error.message + ')', true); return; }
+  if (table === 'marks') othersMarks = othersMarks.filter((x) => !(x.key === key && x.user_id === uid));
+  else regs[key] = (regs[key] || []).filter((x) => x.uid !== uid);
+  rebuildKmap(); setStatus(label + ' 지웠습니다.'); render(true);
+}
 /* ---------- 연락처 CSV 가져오기 (리멤버 내보내기 양식) ---------- */
 function parseCsv(t) {
   const rows = []; let row = [], f = '', q = false;
@@ -285,7 +320,8 @@ function importHtml() {
       const ex = r.existing === 'same' ? '<span class="imp-tag">이미 입력됨</span>' : '';
       const mk = r.already ? '<span class="imp-tag">이미 ★</span>' : '';
       // 이미 다른 번호가 있으면: 기존 번호와 새 번호를 나란히 보여 주고, 바꿀지는 사람마다 직접 고른다 (기본은 기존 번호 유지)
-      const upd = r.existing === 'diff' && can ? '<span class="imp-upd"><span class="imp-old">지금 저장된 번호 <b>' + esc(r.oldPhone) + '</b></span>'
+      const upd = r.existing === 'diff' && can && !canEditPhone(r.key) ? '<span class="imp-upd"><span class="imp-old">지금 저장된 번호 <b>' + esc(r.oldPhone) + '</b> · 등록한 팀원이나 관리자만 바꿀 수 있어요</span></span>'
+        : r.existing === 'diff' && can ? '<span class="imp-upd"><span class="imp-old">지금 저장된 번호 <b>' + esc(r.oldPhone) + '</b></span>'
         + '<label class="imp-updchk"><input type="checkbox" data-upd="' + x.i + '"' + (r.upd ? ' checked' : '') + (r.sel ? '' : ' disabled') + '> 새 번호로 바꾸기</label></span>' : '';
       return '<div class="imp-row st-' + r.status + (can ? '' : ' off') + (upd ? ' has-upd' : '') + '"><label class="imp-main">'
         + (can ? '<input type="checkbox" data-imp="' + x.i + '"' + (r.sel ? ' checked' : '') + '>' : '<span class="imp-x">–</span>')
@@ -316,7 +352,7 @@ async function runImport() {
     if (!r.phone || seen[r.key]) return; seen[r.key] = 1;
     const row = { key: r.key, phone: r.phone, updated_by: me.uid, updated_at: at };
     if (!phones[r.key]) newPhones.push(row);
-    else if (phones[r.key].phone !== r.phone && r.upd) updPhones.push(row);
+    else if (phones[r.key].phone !== r.phone && r.upd && canEditPhone(r.key)) updPhones.push(row);
     regRows.push({ key: r.key, user_id: me.uid, phone: r.phone, at });   // 같은 번호든 다른 번호든 '내가 등록한 번호'로 기록
   });
   importState = { busy: true }; authMsg = '가져오는 중입니다…'; renderAuth();
@@ -337,12 +373,13 @@ async function runImport() {
 const sig = () => JSON.stringify([[...myMarks].sort(), othersMarks.map((r) => r.user_id + '|' + r.key).sort(), profiles, Object.keys(phones).map((k) => k + '|' + phones[k].phone).sort(), Object.keys(regs).map((k) => k + '|' + regs[k].map((r) => r.uid + r.phone).sort().join(',')).sort()]);
 
 async function loadRemote() {
-  const [pr, mk, mm, ph, rg] = await Promise.all([
+  const [pr, mk, mm, ph, rg, ad] = await Promise.all([
     sb.from('profiles').select('user_id,name'),
     sb.from('marks').select('user_id,key'),
     sb.from('memos').select('key,memo').eq('user_id', me.uid),
     sb.from('phones').select('key,phone,updated_by,updated_at'),
     sb.from('phone_regs').select('key,user_id,phone,at'),
+    sb.from('admins').select('user_id'),
   ]);
   const err = pr.error || mk.error || mm.error;
   if (err) { setStatus('팀 데이터를 불러오지 못했습니다: ' + err.message, true); return false; }
@@ -350,6 +387,8 @@ async function loadRemote() {
   // 전화번호 표가 아직 없으면(SQL 미실행) 번호 기능만 끄고 나머지는 그대로 동작한다
   phonesOk = !ph.error; phones = {};
   if (!ph.error) ph.data.forEach((r) => { phones[r.key] = { phone: r.phone, by: r.updated_by, at: r.updated_at }; });
+  admins = new Set(ad && !ad.error ? ad.data.map((r) => r.user_id) : []);
+  if (isAdmin()) adminOn = lsGet('af-admin-on-' + me.uid) === '1'; else adminOn = false;
   regs = {}; if (!rg.error) rg.data.forEach((r) => { (regs[r.key] = regs[r.key] || []).push({ uid: r.user_id, phone: r.phone, at: r.at }); });
   let movedPh = 0; if (phonesOk) { try { movedPh = await movePhones(); } catch (e) { /* 다음 갱신 때 다시 */ } }
   const mine = new Set(); const others = [];
@@ -410,7 +449,7 @@ async function onSession(session) {
   inited = true;
   if (!uid) {
     const wasIn = !!me;
-    me = null; othersMarks = []; profiles = {}; phones = {}; regs = {}; editPhoneKey = ''; importState = null;
+    me = null; othersMarks = []; profiles = {}; phones = {}; regs = {}; admins = new Set(); adminOn = false; editPhoneKey = ''; importState = null;
     if (wasIn) useLocalCache();
     rebuildKmap();
     if (mode === 'team') mode = 'personal';
@@ -426,7 +465,7 @@ function renderAuth() {
   const btn = $('#authBtn'), panel = $('#authpanel');
   if (!sb) { btn.hidden = true; panel.hidden = true; $('#mTeam').title = '팀 기능이 아직 설정되지 않았습니다 (docs/config.js)'; return; }
   btn.hidden = false;
-  btn.textContent = me ? ((profiles[me.uid] || me.email || '내 계정') + ' ▾') : '로그인';
+  btn.textContent = me ? ((profiles[me.uid] || me.email || '내 계정') + (adminMode() ? ' · 관리자' : '') + ' ▾') : '로그인';
   panel.hidden = !authOpen;
   if (!authOpen) return;
   const msg = authMsg ? '<p class="authmsg" id="authmsg">' + esc(authMsg) + '</p>' : '';
@@ -444,7 +483,7 @@ function renderAuth() {
       + '<button class="btn" type="button" id="logout">로그아웃</button></form>'
       + '<form id="pwForm"><label for="newPw">비밀번호 바꾸기</label>'
       + '<input id="newPw" type="password" minlength="8" required autocomplete="new-password" placeholder="새 비밀번호 (8자 이상)">'
-      + '<button class="btn" type="submit">변경</button></form>' + importHtml() + msg;
+      + '<button class="btn" type="submit">변경</button></form>' + adminHtml() + importHtml() + msg;
   }
 }
 async function signInPassword(email, password) {
@@ -636,7 +675,7 @@ function renderMember(m, keep) {
       const key = 's:' + m.id + ':' + n, kn = isKnown(key), my = myMarks.has(key);
       const others = staffIdx.filter((e) => e.name === n && e.m !== m).length;
       const on = q && q.trim() && n.toLowerCase().indexOf(q.trim().toLowerCase()) >= 0;
-      const teamTxt = mode === 'team' && kn ? '<small>아는 사람: ' + esc(knowerNames(key).join(', ')) + '</small>' : '';
+      const teamTxt = mode === 'team' && kn ? '<small>아는 사람: ' + knowerHtml(key) + '</small>' : '';
       return '<div class="person' + (kn ? ' is-known' : '') + '"><div class="pline">'
         + '<button type="button" class="pname" data-search="' + esc(n) + '" title="이 이름으로 전체 의원실 검색">' + (on ? '<mark>' + esc(n) + '</mark>' : esc(n)) + '</button>'
         + '<button type="button" class="star" data-known="' + esc(key) + '" aria-pressed="' + (my ? 'true' : 'false') + '" aria-label="' + esc(n) + ' 내가 아는 사람 표시" title="내가 아는 사람 표시">' + (my ? '★' : '☆') + '</button></div>'
@@ -647,7 +686,7 @@ function renderMember(m, keep) {
     return '<section class="sec"><h4><span class="chip role ' + ROLE_CLS[r] + '">' + rl(r) + '</span> <span class="count">' + list.length + '명</span></h4>' + body + '</section>';
   }).join('');
   const cm = m.committees.length ? '<div class="chips">' + m.committees.map((c) => '<span class="chip">' + esc(c) + '</span>').join('') + '</div>' : '<p class="empty">등록된 위원회가 없습니다.</p>';
-  const teamKnow = mode === 'team' && isKnown(mk) ? '<p class="hint" style="margin:6px 0 0">이 의원을 아는 팀원: ' + esc(knowerNames(mk).join(', ')) + '</p>' : '';
+  const teamKnow = mode === 'team' && isKnown(mk) ? '<p class="hint" style="margin:6px 0 0">이 의원을 아는 팀원: ' + knowerHtml(mk) + '</p>' : '';
   $('#view').innerHTML = '<a class="back" href="#">← 목록으로</a><article class="card"><h3>' + esc(m.name) + dutyBadge(m) + pty(m.party) + '</h3>'
     + '<div class="kbar"><button type="button" class="kbtn" data-known="' + esc(mk) + '" aria-pressed="' + (mine ? 'true' : 'false') + '">' + (mine ? '★ 아는 의원' : '☆ 아는 의원으로 표시') + '</button>'
     + (mine ? '<input class="memo" data-memo="' + esc(mk) + '" maxlength="200" placeholder="내 메모 (어디서 알게 됐는지, 연락 이력 등 · 나에게만 보임)" value="' + esc(myMemos[mk] || '') + '" aria-label="의원 메모">' : '') + '</div>'
@@ -803,6 +842,7 @@ $('#authpanel').addEventListener('submit', (e) => {
 });
 $('#authpanel').addEventListener('change', async (e) => {
   const t = e.target;
+  if (t.id === 'adminOn' && isAdmin()) { adminOn = t.checked; lsSet('af-admin-on-' + me.uid, adminOn ? '1' : '0'); setStatus(adminOn ? '관리자 모드를 켰습니다.' : '관리자 모드를 껐습니다.'); render(true); renderAuth(); return; }
   if (t.id === 'csvFile' && t.files && t.files[0]) {
     try {
       importState = buildImport(decodeCsv(await t.files[0].arrayBuffer()));
@@ -845,6 +885,12 @@ $('#view').addEventListener('click', (e) => {
   const pe = e.target.closest('[data-phone-edit]');
   if (pe) { editPhoneKey = pe.getAttribute('data-phone-edit'); render(true); const i = document.querySelector('.phoneedit input'); if (i) { i.focus({ preventScroll: true }); i.select(); } return; }
   if (e.target.closest('[data-phone-cancel]')) { editPhoneKey = ''; render(true); return; }
+  const pd = e.target.closest('[data-phone-del]');
+  if (pd) { const k = pd.getAttribute('data-phone-del'); if (window.confirm('이 전화번호를 지울까요? 등록 기록도 함께 지워집니다.')) savePhone(k, ''); return; }
+  const md = e.target.closest('[data-mark-del]');
+  if (md) { e.preventDefault(); const [k, uid] = md.getAttribute('data-mark-del').split('|'); adminDelete('marks', k, uid, (profiles[uid] || '팀원') + ' 님의 ★ 표시를'); return; }
+  const rd = e.target.closest('[data-reg-del]');
+  if (rd) { e.preventDefault(); const [k, uid] = rd.getAttribute('data-reg-del').split('|'); adminDelete('phone_regs', k, uid, (profiles[uid] || '팀원') + ' 님의 번호 등록 기록을'); return; }
   const kb = e.target.closest('[data-known]');
   if (kb) {
     e.preventDefault(); const key = kb.getAttribute('data-known'); toggleMine(key); render(true);
