@@ -262,3 +262,30 @@ h4 .chip.role{font-size:13px;margin-right:2px}
 .plock{font-size:11px;opacity:.55;margin-left:4px}
 .adminbox{border-color:#f1b5ae}
 .adminbox .imptitle{color:#b42318}
+
+/* 팀원별 통계 */
+.adminbox .btn{align-self:flex-start;text-decoration:none}
+.stats .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:10px 0 4px}
+.tile{border:1px solid var(--line);border-radius:10px;padding:9px 12px;background:var(--bg)}
+.tile .tl{font-size:12px;color:var(--muted)}
+.tile .tv{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;margin-top:2px}
+.tile .ts{font-size:11.5px;color:var(--muted);margin-top:1px}
+.stwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:10px}
+.sttab{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sttab th,.sttab td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:right}
+.sttab tbody tr:last-child th,.sttab tbody tr:last-child td{border-bottom:0}
+.sttab thead th{background:var(--bg);font-size:11.5px;color:var(--muted);font-weight:600;padding:0}
+.sttab thead th button{all:unset;cursor:pointer;display:block;padding:7px 9px}
+.sttab thead th.on{color:var(--ink,inherit)}
+.sttab th[scope=row],.sttab thead th:first-child{position:sticky;left:0;background:var(--surface);text-align:left;z-index:1;font-weight:700}
+.sttab thead th:first-child{background:var(--bg)}
+.sttab tr.mine th[scope=row]{color:var(--accent)}
+.sbar{position:relative;min-width:86px;height:20px;display:flex;align-items:center;justify-content:flex-end}
+.sbar span{position:absolute;left:0;top:3px;bottom:3px;border-radius:4px;background:color-mix(in srgb,var(--accent) 22%,transparent)}
+.sbar b{position:relative;padding-right:2px}
+.sother{color:var(--muted);margin-left:3px}
+.warnc{color:var(--warn-ink)}
+.prow{display:grid;grid-template-columns:minmax(90px,auto) 1fr 64px;gap:8px;align-items:center;padding:4px 0;font-size:13px}
+.pbar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.pbar span{display:block;height:100%;background:var(--accent)}
+.pnum{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted);font-size:12px}

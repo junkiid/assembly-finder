@@ -28,7 +28,7 @@ let query = '', party = '', committee = '', lastQuery = '', chgOnly = false, sho
 let sb = null, me = null, authOpen = false, authMsg = '', inited = false, lastEmail = '';
 let myMarks = new Set(), myMemos = {}, othersMarks = [], profiles = {}, kmap = {};
 // 관리자: Supabase의 admins 표에 등록된 계정. 관리자 모드를 켰을 때만 남의 ★·등록자 기록을 지우는 버튼이 보인다.
-let admins = new Set(), adminOn = false;
+let admins = new Set(), adminOn = false, markAt = {}, statSort = 'people';
 const isAdmin = () => !!(me && admins.has(me.uid));
 const adminMode = () => isAdmin() && adminOn;
 let phones = {}, regs = {}, phonesOk = true, editPhoneKey = '', importState = null;   // 전화번호는 로그인했을 때만 불러오고, 이 브라우저에 저장하지 않는다
@@ -230,6 +230,7 @@ function adminHtml() {
   if (!isAdmin()) return '';
   return '<div class="import adminbox"><div class="imptitle">관리자</div>'
     + '<label class="chk"><input type="checkbox" id="adminOn"' + (adminOn ? ' checked' : '') + '> 관리자 모드 켜기</label>'
+    + (adminOn ? '<a class="btn" href="#admin" id="statsLink" data-closeauth="1">📊 팀원별 통계 보기</a>' : '')
     + '<p class="hint" style="margin:0">켜면 의원 상세 화면에서 팀원이 잘못 단 ★ 표시와 전화번호 등록 기록 옆에 × 버튼이 보입니다. 전화번호는 누가 등록했든 고치거나 지울 수 있습니다. 팀원의 메모는 관리자도 볼 수 없습니다.</p></div>';
 }
 async function adminDelete(table, key, uid, label) {
@@ -375,7 +376,7 @@ const sig = () => JSON.stringify([[...myMarks].sort(), othersMarks.map((r) => r.
 async function loadRemote() {
   const [pr, mk, mm, ph, rg, ad] = await Promise.all([
     sb.from('profiles').select('user_id,name'),
-    sb.from('marks').select('user_id,key'),
+    sb.from('marks').select('user_id,key,created_at'),
     sb.from('memos').select('key,memo').eq('user_id', me.uid),
     sb.from('phones').select('key,phone,updated_by,updated_at'),
     sb.from('phone_regs').select('key,user_id,phone,at'),
@@ -388,6 +389,7 @@ async function loadRemote() {
   phonesOk = !ph.error; phones = {};
   if (!ph.error) ph.data.forEach((r) => { phones[r.key] = { phone: r.phone, by: r.updated_by, at: r.updated_at }; });
   admins = new Set(ad && !ad.error ? ad.data.map((r) => r.user_id) : []);
+  markAt = {}; mk.data.forEach((r) => { if (r.created_at) markAt[r.user_id + '|' + r.key] = r.created_at; });
   if (isAdmin()) adminOn = lsGet('af-admin-on-' + me.uid) === '1'; else adminOn = false;
   regs = {}; if (!rg.error) rg.data.forEach((r) => { (regs[r.key] = regs[r.key] || []).push({ uid: r.user_id, phone: r.phone, at: r.at }); });
   let movedPh = 0; if (phonesOk) { try { movedPh = await movePhones(); } catch (e) { /* 다음 갱신 때 다시 */ } }
@@ -700,6 +702,61 @@ function renderMember(m, keep) {
 }
 const fact = (k, v) => '<div><dt>' + k + '</dt><dd>' + (v ? esc(v) : '-') + '</dd></div>';
 
+/* ---------- 팀원별 통계 (관리자 모드에서만) ----------
+   이미 불러온 ★ 표시·전화번호·등록 기록으로 계산한다 (메모는 관리자도 읽지 않는다).
+   지금 명단에 있는 사람만 센다. 명단에서 빠진 사람에게 남은 표시는 '명단 밖'으로 따로 센다. */
+function teamStats() {
+  const now = Date.now(), wk = 7 * 864e5, users = {};
+  const U = (id) => users[id] || (users[id] = { id, mem: 0, stf: 0, rooms: new Set(), solo: 0, ph: 0, phOther: 0, out: 0, recent: 0, last: '' });
+  Object.keys(profiles).forEach((id) => U(id));
+  if (me) U(me.uid);
+  const rows = [...myMarks].map((k) => ({ user_id: me ? me.uid : 'me', key: k })).concat(othersMarks);
+  const owners = {}; rows.forEach((r) => { if (validKeys[r.key]) (owners[r.key] = owners[r.key] || new Set()).add(r.user_id); });
+  const seen = (u, t) => { if (t && t > u.last) u.last = t; if (t && now - Date.parse(t) < wk) u.recent++; };
+  rows.forEach((r) => {
+    const u = U(r.user_id);
+    if (!validKeys[r.key]) { u.out++; return; }
+    if (r.key.indexOf('m:') === 0) { u.mem++; u.rooms.add(r.key.slice(2)); } else { u.stf++; u.rooms.add(r.key.split(':')[1]); }
+    if (owners[r.key].size === 1) u.solo++;
+    seen(u, markAt[r.user_id + '|' + r.key]);
+  });
+  Object.keys(regs).forEach((k) => regs[k].forEach((g) => {
+    const u = U(g.uid); if (!phones[k]) return;
+    if (g.phone === phones[k].phone) u.ph++; else u.phOther++;
+    seen(u, g.at);
+  }));
+  const list = Object.values(users).map((u) => Object.assign(u, { people: u.mem + u.stf, room: u.rooms.size, name: me && u.id === me.uid ? (profiles[u.id] || '나') + ' (나)' : whoName(u.id) }));
+  const teamKeys = Object.keys(owners), teamRooms = new Set();
+  teamKeys.forEach((k) => teamRooms.add(k.indexOf('m:') === 0 ? k.slice(2) : k.split(':')[1]));
+  const byParty = {};
+  members.forEach((m) => { const pt = m.party || '무소속'; const b = byParty[pt] || (byParty[pt] = { all: 0, on: 0 }); b.all++; if (teamRooms.has(m.id)) b.on++; });
+  return { list, team: { people: teamKeys.length, solo: teamKeys.filter((k) => owners[k].size === 1).length, rooms: teamRooms.size,
+    phones: Object.keys(phones).filter((k) => validKeys[k]).length, members: members.length }, byParty };
+}
+const STAT_COLS = [['people', '아는 사람'], ['mem', '의원'], ['stf', '보좌진'], ['room', '연결 의원실'], ['solo', '혼자 아는 사람'], ['ph', '등록 번호'], ['recent', '최근 7일'], ['last', '최근 활동'], ['out', '명단 밖']];
+function renderStats() {
+  const st = teamStats(), t = st.team;
+  const list = st.list.slice().sort((a, b) => statSort === 'name' ? a.name.localeCompare(b.name) : statSort === 'last' ? (b.last > a.last ? 1 : b.last < a.last ? -1 : 0) : (b[statSort] - a[statSort]) || a.name.localeCompare(b.name));
+  const pct = (a, b) => (b ? Math.round(a / b * 100) : 0) + '%';
+  const tiles = [['팀이 아는 사람', t.people + '명', '혼자만 아는 사람 ' + t.solo + '명 (' + pct(t.solo, t.people) + ')'],
+    ['연결된 의원실', t.rooms + ' / ' + t.members, '전체의 ' + pct(t.rooms, t.members)], ['저장된 전화번호', t.phones + '건', ''], ['팀원', st.list.length + '명', '']];
+  const fmtD = (iso) => { if (!iso) return '-'; const d = new Date(iso); return (d.getMonth() + 1) + '.' + d.getDate(); };
+  const max = Math.max(1, ...list.map((u) => u.people));
+  const th = (k, n) => '<th' + (k === statSort ? ' class="on"' : '') + '><button type="button" data-sort="' + k + '">' + n + (k === statSort ? ' ▾' : '') + '</button></th>';
+  const body = list.map((u) => '<tr' + (me && u.id === me.uid ? ' class="mine"' : '') + '><th scope="row">' + esc(u.name) + '</th>'
+    + '<td><div class="sbar"><span style="width:' + Math.round(u.people / max * 100) + '%"></span><b>' + u.people + '</b></div></td>'
+    + '<td>' + u.mem + '</td><td>' + u.stf + '</td><td>' + u.room + '</td><td>' + u.solo + '</td>'
+    + '<td>' + u.ph + (u.phOther ? '<small class="sother">+' + u.phOther + '</small>' : '') + '</td><td>' + u.recent + '</td><td>' + fmtD(u.last) + '</td><td class="' + (u.out ? 'warnc' : '') + '">' + u.out + '</td></tr>').join('');
+  const parties = Object.keys(st.byParty).sort((a, b) => st.byParty[b].all - st.byParty[a].all).map((pt) => {
+    const b = st.byParty[pt]; return '<div class="prow"><span class="pnm">' + pty(pt === '무소속' ? '' : pt) + (pt === '무소속' ? '무소속' : '') + '</span><span class="pbar"><span style="width:' + pct(b.on, b.all) + '"></span></span><span class="pnum">' + b.on + ' / ' + b.all + '</span></div>';
+  }).join('');
+  $('#view').innerHTML = '<a class="back" href="#">← 목록으로</a><article class="card stats"><h3>팀원별 통계 <span class="rbadge chair">관리자</span></h3>'
+    + '<div class="tiles">' + tiles.map((x) => '<div class="tile"><div class="tl">' + x[0] + '</div><div class="tv">' + x[1] + '</div>' + (x[2] ? '<div class="ts">' + x[2] + '</div>' : '') + '</div>').join('') + '</div>'
+    + '<section class="sec"><h4>팀원별 <span class="count">제목을 누르면 정렬</span></h4><div class="stwrap"><table class="sttab"><thead><tr>' + th('name', '팀원') + STAT_COLS.map((c) => th(c[0], c[1])).join('') + '</tr></thead><tbody>' + body + '</tbody></table></div></section>'
+    + '<section class="sec"><h4>정당별 연결된 의원실 <span class="count">팀원 누구라도 의원·보좌진을 아는 곳</span></h4>' + parties + '</section>'
+    + '<p class="hint">아는 사람 = ★ 표시한 의원+보좌진 · 연결 의원실 = 그 팀원이 의원이나 보좌진을 아는 의원실 수 · 혼자 아는 사람 = 팀에서 그 팀원만 ★ 표시한 사람 (그 팀원이 떠나면 끊기는 연결) · 등록 번호 = 그 팀원이 등록한 현재 번호 (+는 다른 번호로 등록) · 최근 7일 = 최근 7일 동안 ★·번호 등록 수 · 명단 밖 = 명단에서 빠진 사람에게 남은 ★. 메모는 통계에 쓰지 않습니다.</p></article>';
+  window.scrollTo(0, 0);
+}
 /* ---------- 변동 안내 (메인 페이지 맨 아래) ---------- */
 const memberLink = (code, name) => {
   const m = memberById[idOf(code)], t = esc(name);
@@ -721,8 +778,9 @@ function evView(e) {
       const f = (v) => (e.field === '정당' ? (v ? pty(v) : '없음') : esc(v || '없음'));
       return ['↻ 변경', memberLink(e.code, e.name) + ' 의원 ' + esc(e.field) + ': ' + f(e.from) + ' → ' + f(e.to)];
     }
-    case 'committee_added': return ['＋ 추가', memberLink(e.code, e.name) + ' 의원 소속 위원회에 ' + esc(e.committee) + ' 추가'];
-    case 'committee_removed': return ['－ 제외', memberLink(e.code, e.name) + ' 의원 소속 위원회에서 ' + esc(e.committee) + ' 제외'];
+    case 'committee_added': return ['＋ 위원회', memberLink(e.code, e.name) + ' 의원 <b>' + esc(e.committee) + '</b> 배정'];
+    case 'committee_removed': return ['－ 위원회', memberLink(e.code, e.name) + ' 의원 <b>' + esc(e.committee) + '</b>에서 빠짐'];
+    case 'committee_moved': return ['⇄ 위원회', memberLink(e.code, e.name) + ' 의원 위원회 이동: ' + e.from.map(esc).join(', ') + ' → <b>' + e.to.map(esc).join(', ') + '</b>'];
     case 'staff_added': return ['＋ 추가', '<b>' + esc(e.person) + '</b> (' + esc(rl(e.role)) + ') — ' + room(e.code, e.name) + '에 추가'];
     case 'staff_removed': return ['－ 제외', '<b>' + esc(e.person) + '</b> (' + esc(rl(e.role)) + ') — ' + room(e.code, e.name) + '에서 제외'];
     case 'staff_moved': return ['→ 이동', '<b>' + esc(e.person) + '</b>: ' + room(e.from.code, e.from.name) + ' (' + esc(rl(e.from.role)) + ') → ' + room(e.to.code, e.to.name) + ' (' + esc(rl(e.to.role)) + ')'];
@@ -730,15 +788,28 @@ function evView(e) {
     default: return ['변경', esc(JSON.stringify(e))];
   }
 }
+// 같은 날 한 의원이 어떤 위원회에서 빠지고 다른 위원회에 들어갔으면 '위원회 이동' 한 줄로 합친다
+function groupCommittees(events) {
+  const by = {}; events.forEach((e) => { if (e.type === 'committee_added' || e.type === 'committee_removed') (by[e.code] = by[e.code] || []).push(e); });
+  const out = [], done = {};
+  events.forEach((e) => {
+    if (e.type !== 'committee_added' && e.type !== 'committee_removed') { out.push(e); return; }
+    const g = by[e.code], from = g.filter((x) => x.type === 'committee_removed').map((x) => x.committee), to = g.filter((x) => x.type === 'committee_added').map((x) => x.committee);
+    if (!from.length || !to.length) { out.push(e); return; }
+    if (done[e.code]) return; done[e.code] = 1;
+    out.push({ type: 'committee_moved', code: e.code, name: e.name, from, to });
+  });
+  return out;
+}
 function daySummary(events) {
-  const c = { add: 0, rem: 0, mov: 0, chg: 0, mem: 0 };
+  const c = { add: 0, rem: 0, mov: 0, chg: 0, cmt: 0, mem: 0 };
   events.forEach((e) => {
     if (e.type === 'staff_added') c.add++; else if (e.type === 'staff_removed') c.rem++; else if (e.type === 'staff_moved') c.mov++;
-    else if (e.type === 'staff_role_changed') c.chg++; else c.mem++;
+    else if (e.type === 'staff_role_changed') c.chg++; else if (/^committee_/.test(e.type)) c.cmt++; else c.mem++;
   });
   const parts = [];
   if (c.add) parts.push('보좌진 추가 ' + c.add); if (c.rem) parts.push('제외 ' + c.rem); if (c.mov) parts.push('이동 ' + c.mov);
-  if (c.chg) parts.push('직급 변경 ' + c.chg); if (c.mem) parts.push('의원·위원회 등 변경 ' + c.mem);
+  if (c.chg) parts.push('직급 변경 ' + c.chg); if (c.cmt) parts.push('위원회 변동 ' + c.cmt); if (c.mem) parts.push('의원 정보 변경 ' + c.mem);
   return parts.join(' · ');
 }
 function changesHtml() {
@@ -750,7 +821,7 @@ function changesHtml() {
     + '매일 오후 중 전날과 비교해 달라진 점을 기록합니다.' + (meta.baselineDate ? ' (기준 데이터 ' + esc(meta.baselineDate) + ')' : '') + '</p>';
   let shownDays = 0;
   changes.forEach((day, i) => {
-    const evs = day.events.filter((e) => !chgOnly || evKeys(e).some(isKnown));
+    const evs = groupCommittees(day.events).filter((e) => !chgOnly || evKeys(e).some(isKnown));
     if (!evs.length) return;
     shownDays++;
     const isNew = day.date > seen;
@@ -776,7 +847,7 @@ function knownAlerts() {
   let since = lsGet(kseenKey());
   if (!since) { const d = new Date(Date.now() - 14 * 864e5); since = d.toISOString().slice(0, 10); }
   const out = [];
-  changes.forEach((day) => { if (day.date > since) day.events.forEach((e) => { if (evKeys(e).some((k) => myMarks.has(k))) out.push({ date: day.date, e }); }); });
+  changes.forEach((day) => { if (day.date > since) groupCommittees(day.events).forEach((e) => { if (evKeys(e).some((k) => myMarks.has(k))) out.push({ date: day.date, e }); }); });
   return out;
 }
 const ICON_BELL = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M8 1.2a1 1 0 0 1 1 1v.5a4.3 4.3 0 0 1 3.3 4.2v2.7l1.2 1.7a.6.6 0 0 1-.5 1H3a.6.6 0 0 1-.5-1l1.2-1.7V6.9A4.3 4.3 0 0 1 7 2.7v-.5a1 1 0 0 1 1-1zM6.3 13.4h3.4a1.7 1.7 0 0 1-3.4 0z"/></svg>';
@@ -805,7 +876,7 @@ function render(keep) {
   let m = null;
   if (h.indexOf('m-') === 0) { const id = h.slice(2); m = memberById[id] || null; }
   $('#chgLink').hidden = !!m; // 변동 안내는 첫 페이지에서만
-  if (m) renderMember(m, keep === true); else renderHome();
+  if (h === 'admin' && adminMode()) renderStats(); else if (m) renderMember(m, keep === true); else renderHome();
   syncChgBtn();
 }
 function syncChgBtn() {
@@ -842,7 +913,7 @@ $('#authpanel').addEventListener('submit', (e) => {
 });
 $('#authpanel').addEventListener('change', async (e) => {
   const t = e.target;
-  if (t.id === 'adminOn' && isAdmin()) { adminOn = t.checked; lsSet('af-admin-on-' + me.uid, adminOn ? '1' : '0'); setStatus(adminOn ? '관리자 모드를 켰습니다.' : '관리자 모드를 껐습니다.'); render(true); renderAuth(); return; }
+  if (t.id === 'adminOn' && isAdmin()) { adminOn = t.checked; if (!adminOn && location.hash === '#admin') location.hash = ''; lsSet('af-admin-on-' + me.uid, adminOn ? '1' : '0'); setStatus(adminOn ? '관리자 모드를 켰습니다.' : '관리자 모드를 껐습니다.'); render(true); renderAuth(); return; }
   if (t.id === 'csvFile' && t.files && t.files[0]) {
     try {
       importState = buildImport(decodeCsv(await t.files[0].arrayBuffer()));
@@ -855,6 +926,7 @@ $('#authpanel').addEventListener('change', async (e) => {
   if (t.id === 'impMark' && importState) { importState.mark = t.checked; }
 });
 $('#authpanel').addEventListener('click', async (e) => {
+  if (e.target.closest('[data-closeauth]')) { authOpen = false; renderAuth(); return; }   // 링크 이동은 그대로, 패널만 닫는다
   if (e.target.id === 'impGo') { runImport(); return; }
   if (e.target.id === 'impCancel') { importState = null; renderAuth(); return; }
   if (e.target.id === 'sendLink') {
@@ -885,6 +957,8 @@ $('#view').addEventListener('click', (e) => {
   const pe = e.target.closest('[data-phone-edit]');
   if (pe) { editPhoneKey = pe.getAttribute('data-phone-edit'); render(true); const i = document.querySelector('.phoneedit input'); if (i) { i.focus({ preventScroll: true }); i.select(); } return; }
   if (e.target.closest('[data-phone-cancel]')) { editPhoneKey = ''; render(true); return; }
+  const so = e.target.closest('[data-sort]');
+  if (so) { statSort = so.getAttribute('data-sort'); render(true); return; }
   const pd = e.target.closest('[data-phone-del]');
   if (pd) { const k = pd.getAttribute('data-phone-del'); if (window.confirm('이 전화번호를 지울까요? 등록 기록도 함께 지워집니다.')) savePhone(k, ''); return; }
   const md = e.target.closest('[data-mark-del]');
