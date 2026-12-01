@@ -1,6 +1,162 @@
 {
  "entries": [
   {
+   "date": "2026-12-02",
+   "events": [
+    {
+     "code": "8FB1535Y",
+     "from_role": "비서관",
+     "name": "어기구",
+     "person": "구본현",
+     "to_role": "보좌관",
+     "type": "staff_role_changed"
+    },
+    {
+     "code": "FU87526G",
+     "from_role": "비서관",
+     "name": "박수영",
+     "person": "김선기",
+     "to_role": "보좌관",
+     "type": "staff_role_changed"
+    },
+    {
+     "code": "M4O5221T",
+     "from_role": "비서",
+     "name": "박민규",
+     "person": "김혜원",
+     "to_role": "비서관",
+     "type": "staff_role_changed"
+    },
+    {
+     "code": "RC885085",
+     "from_role": "비서",
+     "name": "차지호",
+     "person": "오선희",
+     "to_role": "비서관",
+     "type": "staff_role_changed"
+    },
+    {
+     "code": "1S05899F",
+     "name": "채현일",
+     "person": "이태열",
+     "role": "보좌관",
+     "type": "staff_added"
+    },
+    {
+     "code": "FU87526G",
+     "name": "박수영",
+     "person": "박형진",
+     "role": "비서관",
+     "type": "staff_added"
+    },
+    {
+     "code": "JG77046J",
+     "name": "이언주",
+     "person": "문정일",
+     "role": "보좌관",
+     "type": "staff_added"
+    },
+    {
+     "code": "M4O5221T",
+     "name": "박민규",
+     "person": "변지원",
+     "role": "비서",
+     "type": "staff_added"
+    },
+    {
+     "code": "NLS46526",
+     "name": "이종욱",
+     "person": "이정모",
+     "role": "비서",
+     "type": "staff_added"
+    },
+    {
+     "code": "1S05899F",
+     "name": "채현일",
+     "person": "이정수",
+     "role": "보좌관",
+     "type": "staff_removed"
+    },
+    {
+     "code": "2S73768V",
+     "name": "이훈기",
+     "person": "임재형",
+     "role": "비서관",
+     "type": "staff_removed"
+    },
+    {
+     "code": "8A05621B",
+     "name": "김준형",
+     "person": "홍주송",
+     "role": "비서",
+     "type": "staff_removed"
+    },
+    {
+     "code": "8FB1535Y",
+     "name": "어기구",
+     "person": "박영화",
+     "role": "보좌관",
+     "type": "staff_removed"
+    },
+    {
+     "code": "9HE7226N",
+     "name": "정진욱",
+     "person": "김선웅",
+     "role": "비서",
+     "type": "staff_removed"
+    },
+    {
+     "code": "9VR65006",
+     "name": "윤영석",
+     "person": "노하은",
+     "role": "비서",
+     "type": "staff_removed"
+    },
+    {
+     "code": "DMP1439I",
+     "name": "김재원",
+     "person": "양승수",
+     "role": "비서",
+     "type": "staff_removed"
+    },
+    {
+     "code": "FU87526G",
+     "name": "박수영",
+     "person": "정세영",
+     "role": "보좌관",
+     "type": "staff_removed"
+    },
+    {
+     "code": "FYG6302V",
+     "name": "전은수",
+     "person": "박영수",
+     "role": "비서",
+     "type": "staff_removed"
+    },
+    {
+     "code": "M4O5221T",
+     "name": "박민규",
+     "person": "김경구",
+     "role": "비서관",
+     "type": "staff_removed"
+    },
+    {
+     "code": "RC885085",
+     "name": "차지호",
+     "person": "백선희",
+     "role": "비서관",
+     "type": "staff_removed"
+    },
+    {
+     "code": "XG348314",
+     "name": "정춘생",
+     "person": "이다원",
+     "role": "비서",
+     "type": "staff_removed"
+    }
+   ]
+  },
+  {
    "date": "2026-12-01",
    "events": [
     {
