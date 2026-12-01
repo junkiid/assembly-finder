@@ -1,6 +1,18 @@
 {
  "entries": [
   {
+   "date": "2026-12-01",
+   "events": [
+    {
+     "code": "JG77046J",
+     "name": "이언주",
+     "person": "이준",
+     "role": "보좌관",
+     "type": "staff_removed"
+    }
+   ]
+  },
+  {
    "date": "2026-11-29",
    "events": [
     {
