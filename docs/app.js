@@ -826,9 +826,10 @@ function renderStats(keep) {
   if (!keep) window.scrollTo(0, 0);
 }
 /* ---------- 변동 안내 (메인 페이지 맨 아래) ---------- */
+// 변동 안내의 의원 이름: 상세 화면 링크 + 정당 뱃지 (명단에서 빠진 의원은 이름만)
 const memberLink = (code, name) => {
   const m = memberById[idOf(code)], t = esc(name);
-  return m ? '<a href="#m-' + esc(m.id) + '">' + t + '</a>' : t;
+  return m ? '<span class="mwb"><a href="#m-' + esc(m.id) + '">' + t + '</a>' + (m.party ? ' ' + pty(m.party).replace('class="pty', 'class="pty evp') : '') + '</span>' : t;   // 이름과 뱃지가 줄바꿈으로 떨어지지 않게
 };
 function evKeys(e) {
   switch (e.type) {
