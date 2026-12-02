@@ -107,6 +107,11 @@ class RunTests(unittest.TestCase):
             meta = json.load(open(os.path.join(d, "meta.json"), encoding="utf-8"))
             self.assertEqual(meta["baselineDate"], "2026-11-27")
             self.assertEqual(meta["lastChangeDate"], "2026-11-28")
+            # 기준 데이터 = 어제까지의 마지막 갱신 (같은 날 재실행해도 유지)
+            self.assertTrue(meta["compareTo"].startswith("2026-11-27"))
+            u.run(rows, d, datetime(2026, 11, 29, 9, 30, tzinfo=u.KST))
+            meta = json.load(open(os.path.join(d, "meta.json"), encoding="utf-8"))
+            self.assertEqual(meta["compareTo"], "2026-11-28T10:00:00+09:00")
             self.assertEqual(meta["memberCount"], 120)
 
     def test_sudden_drop_is_rejected(self):

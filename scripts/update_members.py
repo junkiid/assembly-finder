@@ -286,8 +286,16 @@ def run(rows, data_dir=DATA_DIR, now=None):
     events = [] if baseline else diff(prev, cur)
     entries = merge_changes(prev_changes, events, today)
 
+    # 기준 데이터: 오늘 변동 기록이 비교한 '어제까지의 마지막 갱신' 시각.
+    # 같은 날 여러 번 돌면 오늘 기록은 계속 그 시각 대비 누적이므로 값을 유지한다.
+    prev_up = prev_meta.get("updatedAt")
+    if prev_up and prev_up[:10] < today:
+        compare_to = prev_up
+    else:
+        compare_to = prev_meta.get("compareTo") or prev_up
     meta = {
         "updatedAt": now.strftime("%Y-%m-%dT%H:%M:%S+09:00"),
+        "compareTo": None if baseline else compare_to,
         "memberCount": len(cur),
         "staffCount": staff_count(cur),
         "baselineDate": prev_meta.get("baselineDate") or today,
