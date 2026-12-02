@@ -1,6 +1,83 @@
 {
  "entries": [
   {
+   "date": "2026-12-03",
+   "events": [
+    {
+     "code": "XEF29171",
+     "from_role": "비서",
+     "name": "안호영",
+     "person": "강태우",
+     "to_role": "비서관",
+     "type": "staff_role_changed"
+    },
+    {
+     "code": "XEF29171",
+     "from_role": "비서관",
+     "name": "안호영",
+     "person": "이갑용",
+     "to_role": "비서",
+     "type": "staff_role_changed"
+    },
+    {
+     "code": "2S73768V",
+     "name": "이훈기",
+     "person": "강민성",
+     "role": "비서관",
+     "type": "staff_added"
+    },
+    {
+     "code": "3BC6890E",
+     "name": "김미애",
+     "person": "박미순",
+     "role": "비서",
+     "type": "staff_added"
+    },
+    {
+     "code": "6VC83722",
+     "name": "김현정",
+     "person": "김현수",
+     "role": "비서",
+     "type": "staff_added"
+    },
+    {
+     "code": "8A05621B",
+     "name": "김준형",
+     "person": "배주연",
+     "role": "비서",
+     "type": "staff_added"
+    },
+    {
+     "code": "95J3282H",
+     "name": "이광희",
+     "person": "조민영",
+     "role": "비서",
+     "type": "staff_added"
+    },
+    {
+     "code": "9HE7226N",
+     "name": "정진욱",
+     "person": "김재광",
+     "role": "비서",
+     "type": "staff_added"
+    },
+    {
+     "code": "QQ429063",
+     "name": "서명옥",
+     "person": "김지훈",
+     "role": "비서",
+     "type": "staff_added"
+    },
+    {
+     "code": "XG348314",
+     "name": "정춘생",
+     "person": "임지은",
+     "role": "비서",
+     "type": "staff_added"
+    }
+   ]
+  },
+  {
    "date": "2026-12-02",
    "events": [
     {
