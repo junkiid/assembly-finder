@@ -1,6 +1,26 @@
 {
  "entries": [
   {
+   "date": "2026-12-04",
+   "events": [
+    {
+     "code": "P8A4624C",
+     "from_role": "비서",
+     "name": "전종덕",
+     "person": "박미영",
+     "to_role": "비서관",
+     "type": "staff_role_changed"
+    },
+    {
+     "code": "MRS4949T",
+     "name": "이소희",
+     "person": "김경재",
+     "role": "비서",
+     "type": "staff_added"
+    }
+   ]
+  },
+  {
    "date": "2026-12-03",
    "events": [
     {
