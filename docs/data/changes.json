@@ -1,6 +1,385 @@
 {
  "entries": [
   {
+   "date": "2026-12-05",
+   "events": [
+    {
+     "code": "1SR94244",
+     "committee": "지방주도성장을 위한 초광역권전략산업특구 특별위원회",
+     "name": "김소희",
+     "type": "committee_added"
+    },
+    {
+     "code": "1SR94244",
+     "committee": "기후위기 특별위원회",
+     "name": "김소희",
+     "type": "committee_removed"
+    },
+    {
+     "code": "1WE5693J",
+     "committee": "지방주도성장을 위한 초광역권전략산업특구 특별위원회",
+     "name": "김태년",
+     "type": "committee_added"
+    },
+    {
+     "code": "2NV6751W",
+     "committee": "지방주도성장을 위한 초광역권전략산업특구 특별위원회",
+     "name": "장철민",
+     "type": "committee_added"
+    },
+    {
+     "code": "3NI5978A",
+     "committee": "기후위기 특별위원회",
+     "name": "조지연",
+     "type": "committee_removed"
+    },
+    {
+     "code": "4L695580",
+     "committee": "지방주도성장을 위한 초광역권전략산업특구 특별위원회",
+     "name": "김원이",
+     "type": "committee_added"
+    },
+    {
+     "code": "4L695580",
+     "committee": "기후위기 특별위원회",
+     "name": "김원이",
+     "type": "committee_removed"
+    },
+    {
+     "code": "7469929V",
+     "committee": "지방주도성장을 위한 초광역권전략산업특구 특별위원회",
+     "name": "구자근",
+     "type": "committee_added"
+    },
+    {
+     "code": "80C5885Z",
+     "committee": "지방주도성장을 위한 초광역권전략산업특구 특별위원회",
+     "name": "서왕진",
+     "type": "committee_added"
+    },
+    {
+     "code": "80C5885Z",
+     "committee": "기후위기 특별위원회",
+     "name": "서왕진",
+     "type": "committee_removed"
+    },
+    {
+     "code": "88O1334C",
+     "committee": "기후위기 특별위원회",
+     "name": "김성회",
+     "type": "committee_removed"
+    },
+    {
+     "code": "88O1334C",
+     "committee": "제9회전국동시지방선거투표용지부족사태등국민참정권침해진상규명및선거관리개혁을위한국정조사특별위원회",
+     "name": "김성회",
+     "type": "committee_removed"
+    },
+    {
+     "code": "8P37634C",
+     "committee": "기후위기 특별위원회",
+     "name": "강득구",
+     "type": "committee_removed"
+    },
+    {
+     "code": "8X15119P",
+     "committee": "지방주도성장을 위한 초광역권전략산업특구 특별위원회",
+     "name": "윤한홍",
+     "type": "committee_added"
+    },
+    {
+     "code": "9LD2641Q",
+     "committee": "기후위기 특별위원회",
+     "name": "김정호",
+     "type": "committee_removed"
+    },
+    {
+     "code": "B7D7534L",
+     "committee": "제9회전국동시지방선거투표용지부족사태등국민참정권침해진상규명및선거관리개혁을위한국정조사특별위원회",
+     "name": "김영배",
+     "type": "committee_removed"
+    },
+    {
+     "code": "BNV6535N",
+     "committee": "지방주도성장을 위한 초광역권전략산업특구 특별위원회",
+     "name": "정혜경",
+     "type": "committee_added"
+    },
+    {
+     "code": "BNV6535N",
+     "committee": "기후위기 특별위원회",
+     "name": "정혜경",
+     "type": "committee_removed"
+    },
+    {
+     "code": "CCU1009B",
+     "committee": "제9회전국동시지방선거투표용지부족사태등국민참정권침해진상규명및선거관리개혁을위한국정조사특별위원회",
+     "name": "이해식",
+     "type": "committee_removed"
+    },
+    {
+     "code": "CK143054",
+     "committee": "제9회전국동시지방선거투표용지부족사태등국민참정권침해진상규명및선거관리개혁을위한국정조사특별위원회",
+     "name": "양부남",
+     "type": "committee_removed"
+    },
+    {
+     "code": "EMH4976E",
+     "committee": "기후위기 특별위원회",
+     "name": "박지혜",
+     "type": "committee_removed"
+    },
+    {
+     "code": "EPI69383",
+     "committee": "기후위기 특별위원회",
+     "name": "김용태",
+     "type": "committee_removed"
+    },
+    {
+     "code": "EVH1507C",
+     "committee": "기후위기 특별위원회",
+     "name": "이헌승",
+     "type": "committee_removed"
+    },
+    {
+     "code": "FIC9046Z",
+     "committee": "지방주도성장을 위한 초광역권전략산업특구 특별위원회",
+     "name": "김의겸",
+     "type": "committee_added"
+    },
+    {
+     "code": "GJK57930",
+     "committee": "제9회전국동시지방선거투표용지부족사태등국민참정권침해진상규명및선거관리개혁을위한국정조사특별위원회",
+     "name": "주진우",
+     "type": "committee_removed"
+    },
+    {
+     "code": "GP07421U",
+     "committee": "제9회전국동시지방선거투표용지부족사태등국민참정권침해진상규명및선거관리개혁을위한국정조사특별위원회",
+     "name": "윤건영",
+     "type": "committee_removed"
+    },
+    {
+     "code": "HHB5652A",
+     "committee": "지방주도성장을 위한 초광역권전략산업특구 특별위원회",
+     "name": "허성무",
+     "type": "committee_added"
+    },
+    {
+     "code": "HSW1214Q",
+     "committee": "기후위기 특별위원회",
+     "name": "이종배",
+     "type": "committee_removed"
+    },
+    {
+     "code": "HVV5250J",
+     "committee": "기후위기 특별위원회",
+     "name": "박정현",
+     "type": "committee_removed"
+    },
+    {
+     "code": "HXT76735",
+     "committee": "지방주도성장을 위한 초광역권전략산업특구 특별위원회",
+     "name": "박상혁",
+     "type": "committee_added"
+    },
+    {
+     "code": "I5I2468R",
+     "committee": "지방주도성장을 위한 초광역권전략산업특구 특별위원회",
+     "name": "최기상",
+     "type": "committee_added"
+    },
+    {
+     "code": "IWR8966I",
+     "committee": "지방주도성장을 위한 초광역권전략산업특구 특별위원회",
+     "name": "박균택",
+     "type": "committee_added"
+    },
+    {
+     "code": "K5F2023J",
+     "committee": "국방위원회",
+     "name": "이학영",
+     "type": "committee_added"
+    },
+    {
+     "code": "K5F2023J",
+     "committee": "기후에너지환경노동위원회",
+     "name": "이학영",
+     "type": "committee_removed"
+    },
+    {
+     "code": "L2I9861C",
+     "committee": "지방주도성장을 위한 초광역권전략산업특구 특별위원회",
+     "name": "강대식",
+     "type": "committee_added"
+    },
+    {
+     "code": "L5P27909",
+     "committee": "제9회전국동시지방선거투표용지부족사태등국민참정권침해진상규명및선거관리개혁을위한국정조사특별위원회",
+     "name": "김은혜",
+     "type": "committee_removed"
+    },
+    {
+     "code": "L7J93733",
+     "committee": "기후위기 특별위원회",
+     "name": "서범수",
+     "type": "committee_removed"
+    },
+    {
+     "code": "L7J93733",
+     "committee": "제9회전국동시지방선거투표용지부족사태등국민참정권침해진상규명및선거관리개혁을위한국정조사특별위원회",
+     "name": "서범수",
+     "type": "committee_removed"
+    },
+    {
+     "code": "MLH1404S",
+     "committee": "기후에너지환경노동위원회",
+     "name": "김민석",
+     "type": "committee_added"
+    },
+    {
+     "code": "MLH1404S",
+     "committee": "국방위원회",
+     "name": "김민석",
+     "type": "committee_removed"
+    },
+    {
+     "code": "MQU41854",
+     "committee": "기후위기 특별위원회",
+     "name": "조은희",
+     "type": "committee_removed"
+    },
+    {
+     "code": "MSY7784L",
+     "committee": "제9회전국동시지방선거투표용지부족사태등국민참정권침해진상규명및선거관리개혁을위한국정조사특별위원회",
+     "name": "윤상현",
+     "type": "committee_removed"
+    },
+    {
+     "code": "NB64509Z",
+     "committee": "제9회전국동시지방선거투표용지부족사태등국민참정권침해진상규명및선거관리개혁을위한국정조사특별위원회",
+     "name": "김용만",
+     "type": "committee_removed"
+    },
+    {
+     "code": "NX534083",
+     "committee": "지방주도성장을 위한 초광역권전략산업특구 특별위원회",
+     "name": "박성훈",
+     "type": "committee_added"
+    },
+    {
+     "code": "NXB3178C",
+     "committee": "제9회전국동시지방선거투표용지부족사태등국민참정권침해진상규명및선거관리개혁을위한국정조사특별위원회",
+     "name": "김남희",
+     "type": "committee_removed"
+    },
+    {
+     "code": "OWD1018N",
+     "committee": "제9회전국동시지방선거투표용지부족사태등국민참정권침해진상규명및선거관리개혁을위한국정조사특별위원회",
+     "name": "신동욱",
+     "type": "committee_removed"
+    },
+    {
+     "code": "QWL7778X",
+     "committee": "제9회전국동시지방선거투표용지부족사태등국민참정권침해진상규명및선거관리개혁을위한국정조사특별위원회",
+     "name": "이준석",
+     "type": "committee_removed"
+    },
+    {
+     "code": "RBM5454A",
+     "committee": "기후위기 특별위원회",
+     "name": "이주희",
+     "type": "committee_removed"
+    },
+    {
+     "code": "RC885085",
+     "committee": "기후위기 특별위원회",
+     "name": "차지호",
+     "type": "committee_removed"
+    },
+    {
+     "code": "RG972910",
+     "committee": "기후위기 특별위원회",
+     "name": "송재봉",
+     "type": "committee_removed"
+    },
+    {
+     "code": "T6A6557F",
+     "committee": "지방주도성장을 위한 초광역권전략산업특구 특별위원회",
+     "name": "황정아",
+     "type": "committee_added"
+    },
+    {
+     "code": "TJW93720",
+     "committee": "제9회전국동시지방선거투표용지부족사태등국민참정권침해진상규명및선거관리개혁을위한국정조사특별위원회",
+     "name": "전용기",
+     "type": "committee_removed"
+    },
+    {
+     "code": "UOS16250",
+     "committee": "제9회전국동시지방선거투표용지부족사태등국민참정권침해진상규명및선거관리개혁을위한국정조사특별위원회",
+     "name": "최보윤",
+     "type": "committee_removed"
+    },
+    {
+     "code": "URX8075K",
+     "committee": "기후위기 특별위원회",
+     "name": "염태영",
+     "type": "committee_removed"
+    },
+    {
+     "code": "W3U3344O",
+     "committee": "제9회전국동시지방선거투표용지부족사태등국민참정권침해진상규명및선거관리개혁을위한국정조사특별위원회",
+     "name": "이기헌",
+     "type": "committee_removed"
+    },
+    {
+     "code": "WJG74792",
+     "committee": "지방주도성장을 위한 초광역권전략산업특구 특별위원회",
+     "name": "최수진",
+     "type": "committee_added"
+    },
+    {
+     "code": "WTR5885Y",
+     "committee": "기후위기 특별위원회",
+     "name": "이소영",
+     "type": "committee_removed"
+    },
+    {
+     "code": "XG348314",
+     "committee": "제9회전국동시지방선거투표용지부족사태등국민참정권침해진상규명및선거관리개혁을위한국정조사특별위원회",
+     "name": "정춘생",
+     "type": "committee_removed"
+    },
+    {
+     "code": "Y0X4618N",
+     "committee": "제9회전국동시지방선거투표용지부족사태등국민참정권침해진상규명및선거관리개혁을위한국정조사특별위원회",
+     "name": "박수민",
+     "type": "committee_removed"
+    },
+    {
+     "code": "ZDR63255",
+     "committee": "지방주도성장을 위한 초광역권전략산업특구 특별위원회",
+     "name": "소병훈",
+     "type": "committee_added"
+    },
+    {
+     "code": "BNV6535N",
+     "name": "정혜경",
+     "person": "서덕관",
+     "role": "비서",
+     "type": "staff_added"
+    },
+    {
+     "code": "JP222486",
+     "name": "서천호",
+     "person": "손정훈",
+     "role": "비서",
+     "type": "staff_added"
+    }
+   ]
+  },
+  {
    "date": "2026-12-04",
    "events": [
     {
