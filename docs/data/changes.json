@@ -1,6 +1,18 @@
 {
  "entries": [
   {
+   "date": "2026-12-06",
+   "events": [
+    {
+     "code": "SKP6181Y",
+     "name": "김남준",
+     "person": "배어진",
+     "role": "비서",
+     "type": "staff_removed"
+    }
+   ]
+  },
+  {
    "date": "2026-12-05",
    "events": [
     {
