@@ -2,9 +2,9 @@ name: 명단 갱신 및 배포
 
 on:
   schedule:
-    # 한국 시간 09:07 / 09:37 두 번 (안 되면 10:30 수동 실행)
-    - cron: "7 0 * * *"
-    - cron: "37 0 * * *"
+    # 한국 시간 02:07 / 02:37 두 번 (안 되면 03:00 수동 실행)
+    - cron: "7 17 * * *"
+    - cron: "37 17 * * *"
   workflow_dispatch:       # Actions 탭에서 '수동 실행' 가능
   push:
     branches: [main]
