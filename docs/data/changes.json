@@ -1,6 +1,25 @@
 {
  "entries": [
   {
+   "date": "2026-12-08",
+   "events": [
+    {
+     "code": "TKJ4800F",
+     "name": "서영교",
+     "person": "김보연",
+     "role": "비서관",
+     "type": "staff_added"
+    },
+    {
+     "code": "TKJ4800F",
+     "name": "서영교",
+     "person": "김은희",
+     "role": "비서관",
+     "type": "staff_removed"
+    }
+   ]
+  },
+  {
    "date": "2026-12-06",
    "events": [
     {
