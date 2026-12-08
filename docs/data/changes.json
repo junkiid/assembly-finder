@@ -1,6 +1,83 @@
 {
  "entries": [
   {
+   "date": "2026-12-09",
+   "events": [
+    {
+     "code": "BCQ55105",
+     "field": "직책",
+     "from": "간사",
+     "name": "한준호",
+     "to": "위원",
+     "type": "field_changed"
+    },
+    {
+     "code": "QHL3248U",
+     "field": "직책",
+     "from": "위원",
+     "name": "김남국",
+     "to": "간사",
+     "type": "field_changed"
+    },
+    {
+     "code": "4A067125",
+     "name": "이광재",
+     "person": "김상주",
+     "role": "비서",
+     "type": "staff_added"
+    },
+    {
+     "code": "CNW5754J",
+     "name": "송석준",
+     "person": "한승주",
+     "role": "비서관",
+     "type": "staff_added"
+    },
+    {
+     "code": "E2B3753X",
+     "name": "박해철",
+     "person": "김나영",
+     "role": "비서",
+     "type": "staff_added"
+    },
+    {
+     "code": "SLW27496",
+     "name": "나경원",
+     "person": "임창현",
+     "role": "비서관",
+     "type": "staff_added"
+    },
+    {
+     "code": "TST4507I",
+     "name": "안규백",
+     "person": "이정수",
+     "role": "보좌관",
+     "type": "staff_added"
+    },
+    {
+     "code": "4A067125",
+     "name": "이광재",
+     "person": "전희수",
+     "role": "비서",
+     "type": "staff_removed"
+    },
+    {
+     "code": "TST4507I",
+     "name": "안규백",
+     "person": "정주영",
+     "role": "보좌관",
+     "type": "staff_removed"
+    },
+    {
+     "code": "UQ282145",
+     "name": "이재정",
+     "person": "이성용",
+     "role": "보좌관",
+     "type": "staff_removed"
+    }
+   ]
+  },
+  {
    "date": "2026-12-08",
    "events": [
     {
