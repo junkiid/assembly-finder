@@ -157,10 +157,14 @@ def diff(prev, cur):
         a, b = pb[code], cb[code]
         for field, label in SCALAR_FIELDS:
             if a.get(field, "") != b.get(field, ""):
-                change_events.append({
+                ev = {
                     "type": "field_changed", "code": code, "name": b["name"],
                     "field": label, "from": a.get(field, ""), "to": b.get(field, ""),
-                })
+                }
+                # 직책(위원장·간사 등)은 대표 위원회(목록 첫 번째)의 직책이다. 어느 위원회인지 함께 남긴다.
+                if field == "role" and b.get("committees"):
+                    ev["committee"] = b["committees"][0]
+                change_events.append(ev)
         sa, sb_ = set(a["committees"]), set(b["committees"])
         for c in sorted(sb_ - sa):
             change_events.append({"type": "committee_added", "code": code, "name": b["name"], "committee": c})

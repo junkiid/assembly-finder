@@ -845,6 +845,11 @@ function evView(e) {
     case 'member_removed': return ['－ 제외', esc(e.name) + ' 의원이 명단에서 제외됨 ' + pty(e.party)];
     case 'field_changed': {
       const f = (v) => (e.field === '정당' ? (v ? pty(v) : '없음') : esc(v || '없음'));
+      // 직책은 대표 위원회의 직책: 기록에 위원회가 없으면(이전 기록) 지금 명단의 대표 위원회를 쓴다
+      if (e.field === '직책') {
+        const m = memberById[idOf(e.code)], cm = e.committee || (m && m.committees && m.committees[0]) || '';
+        return ['↻ 직책', memberLink(e.code, e.name) + ' 의원 ' + (cm ? '<b>' + esc(cm) + '</b> ' : '') + '직책: ' + f(e.from) + ' → <b>' + f(e.to) + '</b>'];
+      }
       return ['↻ 변경', memberLink(e.code, e.name) + ' 의원 ' + esc(e.field) + ': ' + f(e.from) + ' → ' + f(e.to)];
     }
     case 'committee_added': return ['＋ 위원회', memberLink(e.code, e.name) + ' 의원 <b>' + esc(e.committee) + '</b> 배정'];

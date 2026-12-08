@@ -107,6 +107,11 @@ class RunTests(unittest.TestCase):
             meta = json.load(open(os.path.join(d, "meta.json"), encoding="utf-8"))
             self.assertEqual(meta["baselineDate"], "2026-11-27")
             self.assertEqual(meta["lastChangeDate"], "2026-11-28")
+            # 직책이 바뀌면 대표 위원회 이름도 함께 기록
+            rows2 = [dict(r) for r in rows]; rows2[7]["JOB_RES_NM"] = "간사"
+            prev_m = u.normalize(rows); cur_m = u.normalize(rows2)
+            evs = [e for e in u.diff(prev_m, cur_m) if e["type"] == "field_changed"]
+            self.assertEqual(len(evs), 1); self.assertEqual(evs[0]["to"], "간사"); self.assertTrue(evs[0].get("committee"))
             # 기준 데이터 = 어제까지의 마지막 갱신 (같은 날 재실행해도 유지)
             self.assertTrue(meta["compareTo"].startswith("2026-11-27"))
             u.run(rows, d, datetime(2026, 11, 29, 9, 30, tzinfo=u.KST))
