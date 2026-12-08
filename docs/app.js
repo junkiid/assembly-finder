@@ -839,6 +839,71 @@ function evKeys(e) {
     default: return ['m:' + idOf(e.code)];
   }
 }
+/* ---------- 재등장 후보: 빠졌던 보좌진이 나중에 다른 의원실에 같은 이름으로 들어온 경우 ----------
+   같은 날 빠지고 들어오면 이미 '이동'으로 연결된다. 며칠~몇 달 뒤 들어오면 따로 기록되므로,
+   최근 1년 안에 같은 이름이 빠진 기록을 찾아 '같은 사람일 수 있음'으로만 알려 준다 (동명이인이 많아 자동으로 합치지 않음).
+   예전 자리에 남은 ★·메모·전화번호는 확인 후 '같은 사람으로 연결' 버튼으로 옮긴다. */
+let retIdx = null, retFor = null;
+const ROLE_RANK = { '보좌관': 3, '비서관': 2, '비서': 1 };
+function returnIndex() {
+  if (retFor === changes && retIdx) return retIdx;
+  retFor = changes; retIdx = new Map();
+  const removed = {};
+  changes.slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).forEach((d) => {
+    d.events.forEach((e) => {
+      if (e.type !== 'staff_added') return;
+      const list = (removed[e.person] || []).filter((r) => r.date < d.date && r.code !== e.code && (Date.parse(d.date) - Date.parse(r.date)) <= 365 * 864e5);
+      if (list.length) retIdx.set(e, { date: d.date, cands: list.slice().reverse() });
+    });
+    d.events.forEach((e) => { if (e.type === 'staff_removed') (removed[e.person] = removed[e.person] || []).push({ date: d.date, code: e.code, name: e.name, role: e.role }); });
+  });
+  return retIdx;
+}
+function returnHint(e) {
+  const hit = returnIndex().get(e); if (!hit) return '';
+  const r = hit.cands[0], oldK = 's:' + idOf(r.code) + ':' + e.person, newK = 's:' + idOf(e.code) + ':' + e.person;
+  const ma = memberById[idOf(r.code)], mb = memberById[idOf(e.code)];
+  const gap = Math.round((Date.parse(hit.date) - Date.parse(r.date)) / 864e5);
+  const ra = ROLE_RANK[r.role] || 0, rb = ROLE_RANK[e.role] || 0;
+  const sig = [];
+  sig.push(ra && rb ? (ra === rb ? '같은 직급(' + rl(e.role) + ')' : rb > ra ? '직급 올라감(' + rl(r.role) + '→' + rl(e.role) + ')' : '직급 내려감(' + rl(r.role) + '→' + rl(e.role) + ')') : '');
+  if (ma && mb && ma.party && mb.party) sig.push(ma.party === mb.party ? '같은 정당' : '다른 정당');
+  sig.push(gap + '일 만에');
+  const same = staffIdx.filter((x) => x.name === e.person).length;
+  if (same > 1) sig.push('⚠ 지금 명단에 같은 이름 ' + same + '명');
+  const mine = myMarks.has(oldK), team = (kmap[oldK] || []).filter((id) => id !== 'me').length, ph = phones[oldK], memo = !!myMemos[oldK];
+  const data = [];
+  if (mine) data.push('내 ★' + (memo ? '·메모' : '')); if (team) data.push('팀원 ★ ' + team + '명'); if (ph) data.push('전화번호');
+  const canPh = ph && canEditPhone(oldK) && !phones[newK];
+  const can = !validKeys[oldK] && validKeys[newK] && (mine || canPh);
+  const fromTxt = memberLink(r.code, r.name) + ' 의원실';
+  // 평소에는 작은 버튼만 보이고, 눌렀을 때만 자세한 내용이 펼쳐진다 (변동 안내가 복잡해지지 않게)
+  return '<details class="rethint"><summary><span class="rq">🔎 같은 사람일 수 있음</span><span class="rarr" aria-hidden="true"></span></summary><div class="rbody"><b>' + esc(r.date.slice(5).replace('-', '.')) + '</b> ' + fromTxt + '에서 빠진 ' + esc(e.person) + '(' + esc(rl(r.role)) + ')'
+    + (hit.cands.length > 1 ? ' 외 ' + (hit.cands.length - 1) + '건' : '')
+    + '<div class="rsig">' + sig.filter(Boolean).map(esc).join(' · ') + '</div>'
+    + (data.length ? '<div class="rdata">예전 자리에 남은 것: ' + esc(data.join(', ')) + '</div>' : '')
+    + (can ? '<button type="button" class="btn small" data-link-ret="' + esc(oldK) + '|' + esc(newK) + '">같은 사람으로 연결</button>'
+      + (team && !mine ? '<span class="rnote"> (팀원의 ★는 각자 연결)</span>' : '') : '')
+    + '</div></details>';
+}
+async function linkReturn(oldK, newK) {
+  const nm = newK.split(':').slice(2).join(':');
+  if (!window.confirm(nm + ' 님을 같은 사람으로 보고, 예전 의원실 자리에 남은 내 ★·메모' + (phones[oldK] && canEditPhone(oldK) ? '와 전화번호' : '') + '를 새 의원실로 옮길까요?')) return;
+  const ops = [{ from: oldK, to: newK }];
+  try {
+    if (myMarks.has(oldK)) {
+      if (me && sb) await persistMoves(ops, myMemos);
+      applyMoves(ops, myMarks, myMemos);
+    }
+    if (me && sb && phones[oldK] && canEditPhone(oldK) && !phones[newK]) {
+      const r = await sb.from('phones').update({ key: newK, updated_by: me.uid, updated_at: new Date().toISOString() }).eq('key', oldK);
+      if (r.error) throw r.error;
+      phones[newK] = phones[oldK]; delete phones[oldK];
+      if (regs[oldK]) { regs[newK] = regs[oldK]; delete regs[oldK]; }
+    }
+  } catch (err) { setStatus('연결하지 못했습니다. (' + ((err && err.message) || err) + ')', true); return; }
+  cacheWrite(); rebuildKmap(); setStatus(nm + ' 님을 새 의원실로 연결했습니다.'); render(true);
+}
 function evView(e) {
   const room = (code, name) => memberLink(code, name) + ' 의원실';
   switch (e.type) {
@@ -856,7 +921,7 @@ function evView(e) {
     case 'committee_added': return ['＋ 위원회', memberLink(e.code, e.name) + ' 의원 <b>' + esc(e.committee) + '</b> 배정'];
     case 'committee_removed': return ['－ 위원회', memberLink(e.code, e.name) + ' 의원 <b>' + esc(e.committee) + '</b>에서 빠짐'];
     case 'committee_moved': return ['⇄ 위원회', memberLink(e.code, e.name) + ' 의원 위원회 이동: ' + e.from.map(esc).join(', ') + ' → <b>' + e.to.map(esc).join(', ') + '</b>'];
-    case 'staff_added': return ['＋ 추가', '<b>' + esc(e.person) + '</b> (' + esc(rl(e.role)) + ') — ' + room(e.code, e.name) + '에 추가'];
+    case 'staff_added': return ['＋ 추가', '<b>' + esc(e.person) + '</b> (' + esc(rl(e.role)) + ') — ' + room(e.code, e.name) + '에 추가' + returnHint(e)];
     case 'staff_removed': return ['－ 제외', '<b>' + esc(e.person) + '</b> (' + esc(rl(e.role)) + ') — ' + room(e.code, e.name) + '에서 제외'];
     case 'staff_moved': return ['→ 이동', '<b>' + esc(e.person) + '</b>: ' + room(e.from.code, e.from.name) + ' (' + esc(rl(e.from.role)) + ') → ' + room(e.to.code, e.to.name) + ' (' + esc(rl(e.to.role)) + ')'];
     case 'staff_role_changed': return ['↻ 변경', '<b>' + esc(e.person) + '</b> — ' + room(e.code, e.name) + ' ' + esc(rl(e.from_role)) + ' → ' + esc(rl(e.to_role))];
@@ -1038,6 +1103,8 @@ $('#view').addEventListener('click', (e) => {
     const d = document.querySelector('.statdet'); if (d && statUser) d.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   const stb = e.target.closest('[data-stat-tab]');
   if (stb) { statTab = stb.getAttribute('data-stat-tab'); render(true); return; }
+  const lr = e.target.closest('[data-link-ret]');
+  if (lr) { e.preventDefault(); const [a, b] = lr.getAttribute('data-link-ret').split('|'); linkReturn(a, b); return; }
   const so = e.target.closest('[data-sort]');
   if (so) { statSort = so.getAttribute('data-sort'); render(true); return; }
   const pd = e.target.closest('[data-phone-del]');

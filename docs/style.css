@@ -344,3 +344,16 @@ h4 .chip.role{font-size:13px;margin-right:2px}
   header .chk-top{font-size:11px;gap:2px}
   header .tools > #authBtn{min-width:4.6em;padding:6px 4px}
 }
+
+/* 재등장 후보: 평소엔 작은 버튼, 누르면 펼침 */
+.rethint{margin:4px 0 2px;font-size:12.5px;line-height:1.5}
+.rethint summary{display:inline-flex;align-items:center;gap:4px;list-style:none;cursor:pointer;padding:1px 9px;border-radius:999px;border:1px dashed color-mix(in srgb,var(--accent) 50%,transparent);background:color-mix(in srgb,var(--accent) 6%,var(--surface));user-select:none}
+.rethint summary::-webkit-details-marker{display:none}
+.rethint .rq{font-weight:700;color:var(--accent);font-size:12px}
+.rethint .rarr::after{content:'▾';font-size:10px;color:var(--accent)}
+.rethint[open] .rarr::after{content:'▴'}
+.rethint .rbody{margin-top:5px;padding:6px 9px;border-radius:7px;background:color-mix(in srgb,var(--accent) 7%,var(--surface));border:1px dashed color-mix(in srgb,var(--accent) 45%,transparent)}
+.rsig{color:var(--muted);font-size:12px}
+.rdata{font-size:12px;margin-top:1px}
+.rethint .btn{margin-top:5px}
+.rnote{font-size:11.5px;color:var(--muted)}
