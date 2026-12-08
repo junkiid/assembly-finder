@@ -510,7 +510,7 @@ function renderAuth() {
   const btn = $('#authBtn'), panel = $('#authpanel');
   if (!sb) { btn.hidden = true; panel.hidden = true; $('#mTeam').title = '팀 기능이 아직 설정되지 않았습니다 (docs/config.js)'; return; }
   btn.hidden = false;
-  btn.textContent = me ? ((profiles[me.uid] || me.email || '내 계정') + (adminMode() ? ' · 관리자' : '') + ' ▾') : '로그인';
+  btn.innerHTML = me ? (esc(profiles[me.uid] || me.email || '내 계정') + (adminMode() ? '<span class="admtag"> · 관리자</span>' : '') + ' ▾') : '로그인';   // 휴대폰에서는 '· 관리자'를 숨겨 이름이 잘리지 않게
   panel.hidden = !authOpen;
   if (!authOpen) return;
   const msg = authMsg ? '<p class="authmsg" id="authmsg">' + esc(authMsg) + '</p>' : '';
@@ -633,13 +633,14 @@ function updateMeta() {
   if (!members.length) base = '명단 데이터가 아직 없습니다';
   else {
     const uniq = {}; staffIdx.forEach((e) => { uniq[e.name] = 1; });
-    base = '의원 ' + members.length + '명 · 보좌진 ' + staffIdx.length + '건 (이름 기준 ' + Object.keys(uniq).length + '명)';
+    base = '<span class="nw">의원 ' + members.length + '명</span> · <span class="nw">보좌진 ' + staffIdx.length + '건 (이름 기준 ' + Object.keys(uniq).length + '명)</span>';
   }
   let n = 0;
   if (mode === 'team') Object.keys(kmap).forEach((k) => { if (validKeys[k] && kmap[k].length) n++; });
   else myMarks.forEach((k) => { if (validKeys[k]) n++; });
-  $('#meta').textContent = base + (n ? ' · ' + (mode === 'team' ? '팀이' : '내가') + ' 아는 사람 ' + n + '명' : '');
-  $('#updated').textContent = meta.updatedAt ? '마지막 갱신 ' + fmtTime(meta.updatedAt) + ' (매일 새벽 2시~3시 자동 갱신)' : '';
+  // 줄이 바뀔 때 '내가 아는 사람 50명'처럼 한 덩어리가 중간에서 끊기지 않게 묶는다 (값은 모두 숫자·고정 문구)
+  $('#meta').innerHTML = base + (n ? ' · <span class="nw">' + (mode === 'team' ? '팀이' : '내가') + ' 아는 사람 ' + n + '명</span>' : '');
+  $('#updated').innerHTML = meta.updatedAt ? '<span class="nw">마지막 갱신 ' + esc(fmtTime(meta.updatedAt)) + '</span> <span class="nw">(매일 새벽 2시~3시 자동 갱신)</span>' : '';
   const u = unseenCount(), b = $('#chgBadge');
   b.hidden = !u; b.textContent = u;
 }
