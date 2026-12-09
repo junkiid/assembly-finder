@@ -369,6 +369,9 @@ header h1.brand .ttl{font-family:'Hahmlet',var(--font-name);font-weight:800;font
 
 /* 국회 홈페이지 링크 */
 .extlink{color:var(--accent);font-weight:600;text-decoration:none;border-bottom:1px solid color-mix(in srgb,var(--accent) 40%,transparent)}
+.row .sub .units{color:var(--muted)}
+.row .tline{margin-top:4px}
+.row .tline .nw{white-space:nowrap}
 .facts dd .units{font-weight:400;color:var(--muted);font-size:.9em}
 .facts dd.rellinks{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
 .extlink:hover{border-bottom-color:var(--accent)}
