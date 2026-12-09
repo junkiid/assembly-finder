@@ -677,7 +677,7 @@ function memberRow(m, q, tq) {
   const key = 'm:' + m.id, ks = knownStaffCount(m);
   const badges = knownBadge(key) + (ks ? '<span class="chip known">아는 보좌진 ' + ks + '명</span>' : '');
   return '<div class="rowwrap">' + rowStar(key) + '<a class="row" href="#m-' + esc(m.id) + '"><div class="nm">' + hl(m.name, q) + dutyBadge(m) + '</div><div class="sub">'
-    + pty(m.party) + (m.district ? ' ' + hl(m.district, q) : '') + (roomOf(m.office) ? (m.district ? ' · ' : ' ') + esc(roomOf(m.office)) : '') + '</div>' + (tq ? termsTag(m, tq) : '')
+    + pty(m.party) + (m.district ? ' ' + hl(m.district, q) : '') + (roomOf(m.office) ? (m.district ? ' · ' : ' ') + esc(roomOf(m.office)) : '') + '</div>' + (tq ? termsTag(m, tq) : '') + (q && !matchMember(m, q) ? ((h) => h ? areaTag(h, q) : '')(areaHits(m, q)) : '')
     + (badges ? '<div class="badges">' + badges + '</div>' : '') + knowersLine(key) + memoLine(key) + '</a></div>';
 }
 function staffRow(e, q) {
@@ -691,45 +691,70 @@ const roomOf = (office) => { const m = String(office || '').match(/\d+\s*호/); 
 const squash = (s) => String(s || '').toLowerCase().replace(/\s+/g, '');
 // 의원 이름 또는 선거구에 검색어가 들어 있으면 일치 (선거구는 띄어쓰기 무시: '강남갑'으로도 '서울 강남구갑'을 찾음)
 const matchMember = (m, q) => m.name.toLowerCase().indexOf(q.toLowerCase()) >= 0 || squash(m.district).indexOf(squash(q)) >= 0;
-// 선수·대수 검색: '초선', '재선', '3선', '21대', '제21대' (여러 개면 모두 만족: '재선 21대')
-// 검색어 전체가 이런 낱말로만 이뤄졌을 때만 선수 검색으로 본다
-function parseTermQuery(q) {
-  const toks = String(q || '').trim().split(/[\s,·]+/).filter(Boolean);
-  if (!toks.length) return null;
-  const tq = { units: [], terms: [] };
-  for (const t of toks) {
+// 선수·대수 검색: '초선', '재선', '3선' / 대수는 앞부분만 쳐도 된다: '2' → 20대·21대·22대, '21' → 21대, '21대'·'제21대' → 21대
+// 나머지 낱말은 이름·선거구·선거구역(행정동·읍면·시군구)에서 찾는다: '초선 성동구', '21 왕십리'
+function parseQuery(q) {
+  const pq = { terms: [], unitPre: [], unitExact: [], text: '', has: false };
+  const rest = [];
+  String(q || '').trim().split(/[\s,·]+/).filter(Boolean).forEach((t) => {
     let x;
-    if ((x = t.match(/^제?(\d{1,2})대$/))) tq.units.push(String(+x[1]));
-    else if (/^(초선|재선|\d{1,2}선)$/.test(t)) tq.terms.push(t);
-    else return null;
-  }
-  return tq;
+    if ((x = t.match(/^제?(\d{1,2})대$/))) pq.unitExact.push(String(+x[1]));
+    else if ((x = t.match(/^제?(\d{1,2})$/))) pq.unitPre.push(x[1]);
+    else if (/^(초선|재선|\d{1,2}선)$/.test(t)) pq.terms.push(t);
+    else rest.push(t);
+  });
+  pq.text = rest.join(' ');
+  pq.has = !!(pq.terms.length || pq.unitPre.length || pq.unitExact.length);
+  return pq;
 }
 const unitsOf = (m) => String(m.units || '').split(',').map((x) => x.trim().replace(/^제/, '').replace(/대$/, '')).filter(Boolean);
-const matchTerm = (m, tq) => tq.terms.every((t) => m.terms === t) && tq.units.every((u) => unitsOf(m).indexOf(u) >= 0);
+const unitHit = (u, pq) => pq.unitExact.indexOf(u) >= 0 || pq.unitPre.some((p) => u.indexOf(p) === 0);
+const matchTerm = (m, pq) => pq.terms.every((t) => m.terms === t)
+  && pq.unitExact.every((u) => unitsOf(m).indexOf(u) >= 0)
+  && pq.unitPre.every((p) => unitsOf(m).some((u) => u.indexOf(p) === 0));
 // 선수 검색 결과 줄에 보이는 선수·대수 (찾은 부분은 강조)
-function termsTag(m, tq) {
+function termsTag(m, pq) {
   if (!m.terms && !unitsOf(m).length) return '';
-  const t = m.terms ? (tq.terms.indexOf(m.terms) >= 0 ? '<mark>' + esc(m.terms) + '</mark>' : esc(m.terms)) : '';
-  const us = unitsOf(m).map((u) => tq.units.indexOf(u) >= 0 ? '<mark>' + esc(u) + '대</mark>' : esc(u) + '대');
+  const t = m.terms ? (pq.terms.indexOf(m.terms) >= 0 ? '<mark>' + esc(m.terms) + '</mark>' : esc(m.terms)) : '';
+  const us = unitsOf(m).map((u) => unitHit(u, pq) ? '<mark>' + esc(u) + '대</mark>' : esc(u) + '대');
   return '<div class="sub tline">' + t + (us.length ? ' <span class="units">(' + us.map((u) => '<span class="nw">' + u + '</span>').join(', ') + ')</span>' : '') + '</div>';
+}
+// 선거구역 검색: 행정동·읍면 이름이나 시·군·구 이름 일부 (띄어쓰기 무시, 두 글자부터)
+function areaHits(m, text) {
+  const qq = squash(text);
+  if (qq.length < 2) return null;
+  const area = districtArea(m);
+  if (!area || squash(area).indexOf(qq) < 0) return null;
+  const hits = [];
+  areaGroups(area).forEach((g) => {
+    if (g.area && squash(g.area).indexOf(qq) >= 0) hits.push({ label: g.area, all: g.all, n: g.items.length });
+    else g.items.forEach((x) => { if (squash(x).indexOf(qq) >= 0) hits.push({ label: x }); });
+  });
+  if (!hits.length) hits.push({ label: '' });   // 여러 낱말에 걸쳐 일치한 경우
+  return hits;
+}
+function areaTag(hits, text) {
+  const shown = hits.filter((h) => h.label).slice(0, 4).map((h) => '<span class="nw">' + hl(h.label, text)
+    + (h.all ? ' 전체' : h.n ? ' <span class="units">(' + h.n + '곳)</span>' : '') + '</span>');
+  const more = hits.filter((h) => h.label).length - shown.length;
+  return '<div class="sub tline"><span class="units">선거구역</span> ' + (shown.length ? shown.join(', ') : '일치') + (more > 0 ? ' <span class="units">외 ' + more + '곳</span>' : '') + '</div>';
 }
 
 function renderHome() {
-  const q = query.trim(), only = $('#onlyKnown').checked, low = q.toLowerCase(), tq = parseTermQuery(q);
+  const q = query.trim(), only = $('#onlyKnown').checked, pq = parseQuery(q), tq = pq.has ? pq : null, tx = pq.text, low = tx.toLowerCase();
   let html = '';
   if (!members.length) {
     html = '<div class="empty-state">아직 명단 데이터가 없습니다. 저장소의 <b>Actions</b> 탭에서 "명단 갱신 및 배포"를 한 번 실행하면 채워집니다.</div>';
   } else {
-    const ms = members.filter((m) => byParty(m) && (!only || isKnown('m:' + m.id) || knownStaffCount(m) > 0) && (!q || (tq ? matchTerm(m, tq) : matchMember(m, q))))
+    const ms = members.filter((m) => byParty(m) && (!only || isKnown('m:' + m.id) || knownStaffCount(m) > 0) && (!q || ((!tq || matchTerm(m, tq)) && (!tx || matchMember(m, tx) || !!areaHits(m, tx)))))
       .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
-    const st = tq ? [] : (q || only) ? staffIdx.filter((e) => byParty(e.m) && (!only || isKnown(e.key)) && (!q || e.name.toLowerCase().indexOf(low) >= 0)) : [];
+    const st = tq ? [] : (q || only) ? staffIdx.filter((e) => byParty(e.m) && (!only || isKnown(e.key)) && (!tx || e.name.toLowerCase().indexOf(low) >= 0)) : [];
     const cap = 100, shown = st.slice(0, cap);
     if (!ms.length && !st.length) {
       html = '<p class="empty">' + (q ? '"' + esc(q) + '"와 일치하는 ' : '') + (only ? '아는 ' : '') + '의원이나 보좌진이 없습니다.'
         + (only && !q ? ' 의원 상세 페이지에서 ☆를 눌러 표시하세요.' : '') + '</p>';
     } else {
-      if (ms.length) html += '<h2>의원 <span class="count">' + ms.length + '</span>명</h2><div class="grid">' + ms.map((m) => memberRow(m, tq ? '' : q, tq)).join('') + '</div>';
+      if (ms.length) html += '<h2>의원 <span class="count">' + ms.length + '</span>명</h2><div class="grid">' + ms.map((m) => memberRow(m, tx, tq)).join('') + '</div>';
       if (st.length) {
         html += '<h2 style="margin-top:20px">보좌진 <span class="count">' + st.length + '</span>건</h2><div class="grid">' + shown.map((e) => staffRow(e, q)).join('') + '</div>';
         if (st.length > cap) html += '<p class="hint">상위 ' + cap + '건만 표시했습니다. 이름을 더 길게 입력해 좁혀 보세요.</p>';
