@@ -458,6 +458,13 @@ def main():
             if not key:
                 sys.exit("환경변수 ASSEMBLY_KEY(국회 Open API 인증키)가 없습니다.")
             rows = fetch_all(key)
+            try:
+                pics = fetch_photo_urls(key)
+                codes = {(r.get("MONA_CD") or "").strip() for r in rows} - {""}
+                n_new, n_fail = sync_photos(codes, pics)
+                print(f"사진: 주소 {len(pics)}건 중 현직 {len(codes & set(pics))}명, 새로 받음 {n_new}장, 실패 {n_fail}장")
+            except Exception as e:
+                print(f"사진 갱신 건너뜀: {e}")
         n_events, baseline = run(rows)
     except ApiError as e:
         sys.exit(f"오류: {e}")
