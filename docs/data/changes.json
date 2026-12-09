@@ -1,6 +1,86 @@
 {
  "entries": [
   {
+   "date": "2026-12-10",
+   "events": [
+    {
+     "code": "GJK57930",
+     "committee": "행정안전위원회",
+     "name": "주진우",
+     "type": "committee_added"
+    },
+    {
+     "code": "GJK57930",
+     "committee": "법제사법위원회",
+     "name": "주진우",
+     "type": "committee_removed"
+    },
+    {
+     "code": "N4R2421C",
+     "committee": "법제사법위원회",
+     "name": "박덕흠",
+     "type": "committee_added"
+    },
+    {
+     "code": "N4R2421C",
+     "committee": "행정안전위원회",
+     "name": "박덕흠",
+     "type": "committee_removed"
+    },
+    {
+     "code": "8Q88373R",
+     "from_role": "비서",
+     "name": "김병기",
+     "person": "나혜영",
+     "to_role": "비서관",
+     "type": "staff_role_changed"
+    },
+    {
+     "code": "8Q88373R",
+     "from_role": "비서관",
+     "name": "김병기",
+     "person": "조성윤",
+     "to_role": "비서",
+     "type": "staff_role_changed"
+    },
+    {
+     "code": "8Q88373R",
+     "name": "김병기",
+     "person": "정태인",
+     "role": "비서",
+     "type": "staff_added"
+    },
+    {
+     "code": "FIE6569O",
+     "name": "곽상언",
+     "person": "김규리",
+     "role": "비서",
+     "type": "staff_added"
+    },
+    {
+     "code": "FYG6302V",
+     "name": "전은수",
+     "person": "이연지",
+     "role": "비서",
+     "type": "staff_added"
+    },
+    {
+     "code": "NQO7187X",
+     "name": "강선영",
+     "person": "정성희",
+     "role": "비서",
+     "type": "staff_added"
+    },
+    {
+     "code": "3BC6890E",
+     "name": "김미애",
+     "person": "박미순",
+     "role": "비서",
+     "type": "staff_removed"
+    }
+   ]
+  },
+  {
    "date": "2026-12-09",
    "events": [
     {
