@@ -138,7 +138,7 @@ def normalize(rows):
 
 
 # ---------------------------------------------------------------- 변동 비교
-def diff(prev, cur):
+def diff(prev, cur, out=None):
     """어제(prev)와 오늘(cur) 명단을 비교해 변동 이벤트 목록을 돌려준다."""
     pb = {m["code"]: m for m in prev}
     cb = {m["code"]: m for m in cur}
@@ -228,6 +228,11 @@ def diff(prev, cur):
             continue
         staff_events.append({"type": "staff_removed", "code": x[0], "name": x[1], "role": x[2], "person": x[3]})
 
+    # 퇴직자 명단용: 다른 의원실로 옮기지 않고 명단에서 빠진 보좌진 (의원이 빠진 의원실의 보좌진 포함)
+    if out is not None:
+        out["departed"] = [{"person": x[3], "code": x[0], "name": x[1], "role": x[2]}
+                           for x in sorted(removed) if x not in moved_rem]
+
     return member_events + change_events + staff_events
 
 
@@ -267,6 +272,18 @@ def merge_changes(entries, events, today):
     return entries
 
 
+def merge_departed(entries, departed, today):
+    """퇴직자 명단(무기한 보관): 이름·의원실·직급·빠진 날짜. 같은 날 다시 돌아도 중복되지 않는다."""
+    seen = {(e["person"], e["code"], e["date"]) for e in entries}
+    for d in departed:
+        k = (d["person"], d["code"], today)
+        if k not in seen:
+            seen.add(k)
+            entries.append(dict(d, date=today))
+    entries.sort(key=lambda e: (e["date"], e["code"], e["person"]))
+    return entries
+
+
 def staff_count(members):
     return sum(len(m["staff"][r]) for m in members for r in ROLES)
 
@@ -287,7 +304,8 @@ def run(rows, data_dir=DATA_DIR, now=None):
     prev_changes = load_json(os.path.join(data_dir, "changes.json"), {}).get("entries", [])
 
     baseline = not prev
-    events = [] if baseline else diff(prev, cur)
+    out = {}
+    events = [] if baseline else diff(prev, cur, out)
     entries = merge_changes(prev_changes, events, today)
 
     # 기준 데이터: 오늘 변동 기록이 비교한 '어제까지의 마지막 갱신' 시각.
@@ -307,6 +325,14 @@ def run(rows, data_dir=DATA_DIR, now=None):
     }
     dump_json(os.path.join(data_dir, "members.json"), cur)
     dump_json(os.path.join(data_dir, "changes.json"), {"entries": entries})
+    # 퇴직자 명단 (무기한): 처음 만들 때는 지금까지의 변동 기록에서 '제외'를 옮겨 담는다
+    dep_path = os.path.join(data_dir, "departed.json")
+    dep = load_json(dep_path, None)
+    if dep is None:
+        dep = {"entries": [dict(person=e["person"], code=e["code"], name=e["name"], role=e["role"], date=d["date"])
+                           for d in entries for e in d["events"] if e["type"] == "staff_removed"]}
+    dep["entries"] = merge_departed(dep.get("entries", []), out.get("departed", []), today)
+    dump_json(dep_path, dep)
     dump_json(os.path.join(data_dir, "meta.json"), meta)
     return len(events), baseline
 

@@ -1,5 +1,5 @@
 /* 의원·보좌진 찾기
- * 데이터: data/members.json, data/changes.json, data/meta.json (매일 자동 갱신)
+ * 데이터: data/members.json, data/changes.json, data/meta.json, data/departed.json(퇴직자 명단, 무기한) (매일 자동 갱신)
  * 개인 모드: 내가 표시한 '아는 사람'과 내 메모
  * 팀 모드  : 팀원들이 표시한 '아는 사람'을 합쳐서 보여줌 (메모는 본인만 보임)
  */
@@ -22,7 +22,7 @@ const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { retur
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* 저장 불가 환경 */ } };
 
 /* ---------- 상태 ---------- */
-let members = [], staffIdx = [], memberById = {}, validKeys = {}, meta = {}, changes = [];
+let members = [], staffIdx = [], memberById = {}, validKeys = {}, meta = {}, changes = [], departed = [];
 let mode = lsGet(LS_MODE) === 'team' ? 'team' : 'personal';
 let query = '', party = '', committee = '', lastQuery = '', chgOnly = false, showChanges = false;
 let sb = null, me = null, authOpen = false, authMsg = '', inited = false, lastEmail = '';
@@ -616,6 +616,8 @@ async function loadData() {
     const bust = '?v=' + Date.now();
     const get = (u) => fetch(u + bust, { cache: 'no-store' }).then((r) => { if (!r.ok) throw new Error(u + ' (' + r.status + ')'); return r.json(); });
     const [m, c, t] = await Promise.all([get('data/members.json'), get('data/changes.json'), get('data/meta.json')]);
+    // 퇴직자 명단(무기한 보관): 없거나 못 읽어도 나머지 화면은 그대로 동작
+    try { const dp = await get('data/departed.json'); departed = (dp && dp.entries) || []; } catch (err) { departed = []; }
     meta = t || {}; changes = (c && c.entries) || [];
     setMembers(Array.isArray(m) ? m : []);
   } catch (e) {
@@ -843,19 +845,23 @@ function evKeys(e) {
    같은 날 빠지고 들어오면 이미 '이동'으로 연결된다. 며칠~몇 달 뒤 들어오면 따로 기록되므로,
    최근 1년 안에 같은 이름이 빠진 기록을 찾아 '같은 사람일 수 있음'으로만 알려 준다 (동명이인이 많아 자동으로 합치지 않음).
    예전 자리에 남은 ★·메모·전화번호는 확인 후 '같은 사람으로 연결' 버튼으로 옮긴다. */
-let retIdx = null, retFor = null;
+let retIdx = null, retFor = null, retDep = null;
 const ROLE_RANK = { '보좌관': 3, '비서관': 2, '비서': 1 };
 function returnIndex() {
-  if (retFor === changes && retIdx) return retIdx;
-  retFor = changes; retIdx = new Map();
-  const removed = {};
+  if (retFor === changes && retDep === departed && retIdx) return retIdx;
+  retFor = changes; retDep = departed; retIdx = new Map();
+  // 빠진 기록: 변동 기록(1년) + 퇴직자 명단(무기한)을 합친다 (같은 사람·의원실·날짜는 한 번만)
+  const removed = {}, seenRm = {};
+  const addRm = (r) => { const k = r.person + '|' + r.code + '|' + r.date; if (seenRm[k]) return; seenRm[k] = 1; (removed[r.person] = removed[r.person] || []).push(r); };
+  departed.forEach((d) => addRm({ person: d.person, date: d.date, code: d.code, name: d.name, role: d.role }));
+  Object.keys(removed).forEach((k) => removed[k].sort((a, b) => (a.date < b.date ? -1 : 1)));
   changes.slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).forEach((d) => {
     d.events.forEach((e) => {
       if (e.type !== 'staff_added') return;
-      const list = (removed[e.person] || []).filter((r) => r.date < d.date && r.code !== e.code && (Date.parse(d.date) - Date.parse(r.date)) <= 365 * 864e5);
+      const list = (removed[e.person] || []).filter((r) => r.date < d.date && r.code !== e.code);
       if (list.length) retIdx.set(e, { date: d.date, cands: list.slice().reverse() });
     });
-    d.events.forEach((e) => { if (e.type === 'staff_removed') (removed[e.person] = removed[e.person] || []).push({ date: d.date, code: e.code, name: e.name, role: e.role }); });
+    d.events.forEach((e) => { if (e.type === 'staff_removed') addRm({ person: e.person, date: d.date, code: e.code, name: e.name, role: e.role }); });
   });
   return retIdx;
 }
@@ -868,7 +874,7 @@ function returnHint(e) {
   const sig = [];
   sig.push(ra && rb ? (ra === rb ? '같은 직급(' + rl(e.role) + ')' : rb > ra ? '직급 올라감(' + rl(r.role) + '→' + rl(e.role) + ')' : '직급 내려감(' + rl(r.role) + '→' + rl(e.role) + ')') : '');
   if (ma && mb && ma.party && mb.party) sig.push(ma.party === mb.party ? '같은 정당' : '다른 정당');
-  sig.push(gap + '일 만에');
+  sig.push(gap < 60 ? gap + '일 만에' : gap < 365 ? Math.round(gap / 30) + '개월 만에' : (Math.floor(gap / 365) + '년' + (Math.round((gap % 365) / 30) ? ' ' + Math.round((gap % 365) / 30) + '개월' : '') + ' 만에'));
   const same = staffIdx.filter((x) => x.name === e.person).length;
   if (same > 1) sig.push('⚠ 지금 명단에 같은 이름 ' + same + '명');
   const mine = myMarks.has(oldK), team = (kmap[oldK] || []).filter((id) => id !== 'me').length, ph = phones[oldK], memo = !!myMemos[oldK];
@@ -878,7 +884,7 @@ function returnHint(e) {
   const can = !validKeys[oldK] && validKeys[newK] && (mine || canPh);
   const fromTxt = memberLink(r.code, r.name) + ' 의원실';
   // 평소에는 작은 버튼만 보이고, 눌렀을 때만 자세한 내용이 펼쳐진다 (변동 안내가 복잡해지지 않게)
-  return '<details class="rethint"><summary><span class="rq">🔎 같은 사람일 수 있음</span><span class="rarr" aria-hidden="true"></span></summary><div class="rbody"><b>' + esc(r.date.slice(5).replace('-', '.')) + '</b> ' + fromTxt + '에서 빠진 ' + esc(e.person) + '(' + esc(rl(r.role)) + ')'
+  return '<details class="rethint"><summary><span class="rq">🔎 같은 사람일 수 있음</span><span class="rarr" aria-hidden="true"></span></summary><div class="rbody"><b>' + esc((r.date.slice(0, 4) === hit.date.slice(0, 4) ? r.date.slice(5) : r.date).replace(/-/g, '.')) + '</b> ' + fromTxt + '에서 빠진 ' + esc(e.person) + '(' + esc(rl(r.role)) + ')'
     + (hit.cands.length > 1 ? ' 외 ' + (hit.cands.length - 1) + '건' : '')
     + '<div class="rsig">' + sig.filter(Boolean).map(esc).join(' · ') + '</div>'
     + (data.length ? '<div class="rdata">예전 자리에 남은 것: ' + esc(data.join(', ')) + '</div>' : '')
