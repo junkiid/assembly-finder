@@ -1,5 +1,5 @@
 /* 의원·보좌진 찾기
- * 데이터: data/members.json, data/changes.json, data/meta.json, data/departed.json(퇴직자 명단, 무기한) (매일 자동 갱신), data/districts.json(제22대 선거구역표, 고정)
+ * 데이터: data/members.json, data/changes.json, data/meta.json, data/departed.json(퇴직자 명단, 무기한) (매일 자동 갱신), data/districts.json(제22대 선거구역표, 고정), data/assembly_links.json(국회 홈페이지 주소, 확인된 것)
  * 개인 모드: 내가 표시한 '아는 사람'과 내 메모
  * 팀 모드  : 팀원들이 표시한 '아는 사람'을 합쳐서 보여줌 (메모는 본인만 보임)
  */
@@ -22,7 +22,7 @@ const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { retur
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* 저장 불가 환경 */ } };
 
 /* ---------- 상태 ---------- */
-let members = [], staffIdx = [], memberById = {}, validKeys = {}, meta = {}, changes = [], departed = [], districtAreas = {};
+let members = [], staffIdx = [], memberById = {}, validKeys = {}, meta = {}, changes = [], departed = [], districtAreas = {}, assemblyLinks = {};
 let mode = lsGet(LS_MODE) === 'team' ? 'team' : 'personal';
 let query = '', party = '', committee = '', lastQuery = '', chgOnly = false, showChanges = false;
 let sb = null, me = null, authOpen = false, authMsg = '', inited = false, lastEmail = '';
@@ -620,6 +620,7 @@ async function loadData() {
     try { const dp = await get('data/departed.json'); departed = (dp && dp.entries) || []; } catch (err) { departed = []; }
     // 선거구역표(선거구별 행정동·읍면): 선거구 획정이 바뀔 때만 다시 만드는 고정 자료
     try { const da = await get('data/districts.json'); districtAreas = (da && da.districts) || {}; } catch (err) { districtAreas = {}; }
+    try { const al = await get('data/assembly_links.json'); assemblyLinks = (al && al.links) || {}; } catch (err) { assemblyLinks = {}; }
     meta = t || {}; changes = (c && c.entries) || [];
     setMembers(Array.isArray(m) ? m : []);
   } catch (e) {
@@ -803,13 +804,13 @@ function termsFact(m) {
   if (!m.terms && !units.length) return fact('선수', '');
   return '<div><dt>선수</dt><dd>' + esc(m.terms || '') + (units.length ? ' <span class="units">(' + units.map((u) => '<span class="nw">' + esc(u) + '</span>').join(', ') + ')</span>' : '') + '</dd></div>';
 }
-// 국회 홈페이지 의원 세부 페이지: 주소는 영문 이름에서 띄어쓰기를 뺀 대문자 (예: KANG KYUNGSOOK → KANGKYUNGSOOK)
-// 영문 이름 규칙과 다른 주소를 쓰는 의원(또는 API에 영문 이름이 없는 의원)은 여기서 직접 지정한다 (의원 코드 기준)
-const ASSEMBLY_SLUG = {
-  'CC78321E': 'ChoiHyuckJin',
-  'MRS4949T': 'LEESOHEE',
-  'NLS46526': 'LEEJONHWOOK'   // 최혁진 · 이소희 · 이종욱 (2026-12-09 확인)
-};
+// 국회 홈페이지 의원 페이지: data/assembly_links.json 에 접속을 확인한 주소(members/22nd/<주소>)가 있다.
+// 목록에 없는 의원(새로 들어온 의원 등)은 이름 규칙과 상관없는 의원 코드 주소로 연결한다 (같은 의원 페이지가 열림)
+function assemblyUrl(m) {
+  const slug = assemblyLinks[m.code];
+  if (slug) return 'https://www.assembly.go.kr/members/22nd/' + encodeURIComponent(slug);
+  return m.code ? 'https://www.assembly.go.kr/portal/assm/assmMemb/member.do?monaCd=' + encodeURIComponent(m.code) + '&st=22&viewType=CONTBODY' : '';
+}
 // 나무위키 문서 제목: 기본은 의원 이름. 동명이인 때문에 제목이 다른 의원만 여기서 지정한다 (의원 코드 기준)
 // 2026-12-09 나무위키에서 299명 전원 확인 (제22대 국회의원 문서인지, 동명이인 목록이 아닌지)
 const NAMU_TITLE = {
@@ -893,9 +894,9 @@ const NAMU_TITLE = {
   'H7X3372O': '박지원(1987)',   // 박지원 (부안 등)
 };
 function assemblyLink(m) {
-  const slug = ASSEMBLY_SLUG[m.code] || String(m.eng || '').replace(/[^A-Za-z]/g, '').toUpperCase();
+  const url = assemblyUrl(m);
   const links = [];
-  if (slug) links.push('<a class="extlink" href="https://www.assembly.go.kr/members/22nd/' + slug + '" target="_blank" rel="noopener">의원 페이지 ↗</a>');
+  if (url) links.push('<a class="extlink" href="' + esc(url) + '" target="_blank" rel="noopener">의원 페이지 ↗</a>');
   const namu = NAMU_TITLE[m.code] || m.name;
   if (namu) links.push('<a class="extlink" href="https://namu.wiki/w/' + encodeURIComponent(namu) + '" target="_blank" rel="noopener">나무위키 ↗</a>');
   if (!links.length) return '';
