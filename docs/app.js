@@ -740,13 +740,19 @@ function renderMember(m, keep) {
     + (mine ? '<input class="memo" data-memo="' + esc(mk) + '" maxlength="200" placeholder="내 메모 (어디서 알게 됐는지, 연락 이력 등 · 나에게만 보임)" value="' + esc(myMemos[mk] || '') + '" aria-label="의원 메모">' : '') + '</div>'
     + teamKnow
     + '<dl class="facts"><div><dt>정당</dt><dd>' + (m.party ? pty(m.party) : '-') + '</dd></div>'
-    + fact('선거구', m.district) + fact('사무실', m.office) + fact('직책', m.role) + '</dl>'
+    + fact('선거구', m.district) + fact('선수', m.terms) + fact('사무실', m.office) + fact('직책', m.role) + assemblyLink(m) + '</dl>'
     + '<section class="sec"><h4>소속 위원회 <span class="count">' + m.committees.length + '곳</span></h4>' + cm + '</section>'
     + sections
     + '<p class="hint">☆는 내가 아는 의원·보좌진 표시입니다. 이름을 누르면 그 이름으로 전체 의원실을 검색합니다. 이름만으로는 같은 사람인지 구분할 수 없습니다.</p></article>';
   if (!keep) window.scrollTo(0, 0);
 }
 const fact = (k, v) => '<div><dt>' + k + '</dt><dd>' + (v ? esc(v) : '-') + '</dd></div>';
+// 국회 홈페이지 의원 세부 페이지: 주소는 영문 이름에서 띄어쓰기를 뺀 대문자 (예: KANG KYUNGSOOK → KANGKYUNGSOOK)
+function assemblyLink(m) {
+  const slug = String(m.eng || '').replace(/[^A-Za-z]/g, '').toUpperCase();
+  if (!slug) return '';
+  return '<div><dt>국회 홈페이지</dt><dd><a class="extlink" href="https://www.assembly.go.kr/members/22nd/' + slug + '" target="_blank" rel="noopener">의원 페이지 ↗</a></dd></div>';
+}
 
 /* ---------- 팀원별 통계 (관리자 모드에서만) ----------
    이미 불러온 ★ 표시·전화번호·등록 기록으로 계산한다 (메모는 관리자도 읽지 않는다).

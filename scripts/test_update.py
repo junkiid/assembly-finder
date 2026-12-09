@@ -112,6 +112,9 @@ class RunTests(unittest.TestCase):
             prev_m = u.normalize(rows); cur_m = u.normalize(rows2)
             evs = [e for e in u.diff(prev_m, cur_m) if e["type"] == "field_changed"]
             self.assertEqual(len(evs), 1); self.assertEqual(evs[0]["to"], "간사"); self.assertTrue(evs[0].get("committee"))
+            # 영문 이름·선수도 저장 (API에 값이 없으면 빈 칸)
+            mem = json.load(open(os.path.join(d, "members.json"), encoding="utf-8"))
+            self.assertTrue(all("eng" in x and "terms" in x for x in mem))
             # 퇴직자 명단: 빠진 보좌진이 날짜와 함께 남고, 같은 날 재실행해도 중복되지 않는다
             dep = json.load(open(os.path.join(d, "departed.json"), encoding="utf-8"))["entries"]
             self.assertTrue(dep and all({"person", "code", "name", "role", "date"} <= set(x) for x in dep))

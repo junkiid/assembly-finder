@@ -74,7 +74,7 @@ mark{background:var(--hl);color:var(--hl-ink);border-radius:2px;padding:0 1px}
 .back:hover{border-color:var(--accent);color:var(--accent)}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:22px 22px 20px}
 .card h3{font-family:var(--font-name);font-size:30px;margin:0 0 4px;line-height:1.2}
-.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px 20px;margin:16px 0 4px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:12px 16px;margin:16px 0 4px}
 .facts dt{font-size:12px;color:var(--muted);letter-spacing:.04em}
 .facts dd{margin:2px 0 0;font-weight:500;overflow-wrap:anywhere}
 .sec{margin-top:22px;padding-top:16px;border-top:1px solid var(--line)}
@@ -366,3 +366,7 @@ header h1.brand .ttl{font-family:'Hahmlet',var(--font-name);font-weight:800;font
   header h1.brand .logo{width:34px;height:34px;border-radius:9px}
   header h1.brand .ttl{font-size:25px}
 }
+
+/* 국회 홈페이지 링크 */
+.extlink{color:var(--accent);font-weight:600;text-decoration:none;border-bottom:1px solid color-mix(in srgb,var(--accent) 40%,transparent)}
+.extlink:hover{border-bottom-color:var(--accent)}
