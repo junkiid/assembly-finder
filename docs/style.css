@@ -373,6 +373,11 @@ header h1.brand .ttl{font-family:'Hahmlet',var(--font-name);font-weight:800;font
 .row .tline{margin-top:4px}
 .row .tline .nw{white-space:nowrap}
 .facts dd .units{font-weight:400;color:var(--muted);font-size:.9em}
+.mhead{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:22px;align-items:start}
+.mhead-main{min-width:0;grid-column:1;grid-row:1}
+.mhead>.facts{grid-column:1;grid-row:2;grid-template-columns:repeat(auto-fit,minmax(92px,1fr))}
+.mphoto{grid-column:2;grid-row:1/span 2;display:block;width:104px;height:auto;aspect-ratio:240/306;object-fit:cover;border-radius:10px;border:1px solid var(--line);background:color-mix(in srgb,var(--muted) 12%,transparent);margin-top:4px}
+@media (max-width:760px){.mhead{column-gap:12px}.mphoto{grid-row:1;width:78px;border-radius:8px;margin-top:2px}.mhead>.facts{grid-column:1/-1;grid-template-columns:repeat(auto-fit,minmax(108px,1fr))}}
 .distbtn{font:inherit;font-weight:500;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left;border-bottom:1px dashed color-mix(in srgb,var(--accent) 55%,transparent)}
 .distbtn .caret{color:var(--accent);font-size:.8em;display:inline-block;transition:transform .15s}
 .distbtn[aria-expanded="true"] .caret{transform:rotate(180deg)}

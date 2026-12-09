@@ -144,5 +144,37 @@ class RunTests(unittest.TestCase):
         self.assertEqual((len(rows), total), (1, 1))
 
 
+class PhotoTests(unittest.TestCase):
+    def test_sync_and_attach(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Pillow 없음")
+        import io as _io
+        buf = _io.BytesIO(); Image.new("RGB", (1400, 1785), (120, 130, 140)).save(buf, "JPEG"); raw = buf.getvalue()
+        calls = []
+        def getter(url):
+            calls.append(url); return raw
+        with tempfile.TemporaryDirectory() as d:
+            data = os.path.join(d, "data"); os.makedirs(data)
+            pics = {"A1": "https://x/a.jpg", "B2": "https://x/b.jpg", "OLD": "https://x/old.jpg"}
+            self.assertEqual(u.sync_photos({"A1", "B2"}, pics, data, getter), (2, 0))
+            self.assertEqual(len(calls), 2)
+            with Image.open(os.path.join(d, "photos", "A1.jpg")) as im:
+                self.assertEqual(im.width, 240)
+            # 같은 주소면 다시 받지 않는다, 주소가 바뀌면 다시 받는다
+            self.assertEqual(u.sync_photos({"A1", "B2"}, pics, data, getter), (0, 0))
+            pics["B2"] = "https://x/b2.jpg"
+            self.assertEqual(u.sync_photos({"A1", "B2"}, pics, data, getter), (1, 0))
+            # 실패해도 멈추지 않는다
+            def bad(url): raise OSError("down")
+            pics["A1"] = "https://x/a2.jpg"
+            self.assertEqual(u.sync_photos({"A1"}, pics, data, bad), (0, 1))
+            ms = [{"code": "A1"}, {"code": "B2"}, {"code": "C3"}]
+            u.attach_photos(ms, data)
+            self.assertTrue(ms[0]["photo"].startswith("photos/A1.jpg?v="))
+            self.assertNotIn("photo", ms[2])
+
+
 if __name__ == "__main__":
     unittest.main()

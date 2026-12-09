@@ -13,8 +13,11 @@
     members.json  현재 명단 (의원별 정당·사무실·선거구·직책·위원회·보좌진)
     changes.json  날짜별 변동 내역 (최근 365일, 최신순)
     meta.json     마지막 갱신 시각, 인원 수
+    photos.json   의원 사진 목록 (원본 주소·버전). 사진 파일은 docs/photos/<의원코드>.jpg (가로 240px로 줄여 저장)
 """
 import argparse
+import hashlib
+import io
 import json
 import os
 import re
@@ -52,12 +55,13 @@ def split_names(text):
     return [n.strip() for n in re.split(r"[,、·/\n]+", str(text)) if n.strip()]
 
 
-def parse_api_json(data):
+def parse_api_json(data, service=None):
     """API 응답 JSON → (row 목록, 전체 건수)."""
-    if SERVICE not in data:
+    service = service or SERVICE
+    if service not in data:
         result = data.get("RESULT", {})
         raise ApiError(f"{result.get('CODE')} {result.get('MESSAGE')}")
-    parts = data[SERVICE]
+    parts = data[service]
     total = parts[0]["head"][0]["list_total_count"]
     rows = []
     for part in parts[1:]:
@@ -291,6 +295,99 @@ def staff_count(members):
     return sum(len(m["staff"][r]) for m in members for r in ROLES)
 
 
+# ---------------------------------------------------------------- 사진
+# 통합 API(전체 국회의원 ALLNAMEMBER)의 NAAS_PIC = 국회 공식 사진 주소 (원본 약 1MB).
+# 새 사진·바뀐 사진만 받아 가로 240px JPEG(약 12KB)로 줄여 docs/photos/<코드>.jpg 에 저장한다.
+PHOTO_SERVICE = "ALLNAMEMBER"
+PHOTO_ENDPOINT = f"https://open.assembly.go.kr/portal/openapi/{PHOTO_SERVICE}"
+PHOTO_WIDTH = 240
+
+
+def photo_dir_for(data_dir):
+    return os.path.join(os.path.dirname(data_dir), "photos")
+
+
+def fetch_photo_urls(key):
+    """{의원코드: 사진 주소} (역대 의원 전체 약 3,300명)."""
+    pics, page, total = {}, 1, None
+    while page <= 20:
+        qs = urllib.parse.urlencode({"KEY": key, "Type": "json", "pIndex": page, "pSize": 1000})
+        got, total = parse_api_json(http_get_json(f"{PHOTO_ENDPOINT}?{qs}"), PHOTO_SERVICE)
+        if not got:
+            break
+        for r in got:
+            code, pic = (r.get("NAAS_CD") or "").strip(), (r.get("NAAS_PIC") or "").strip()
+            if code and pic.startswith("http"):
+                pics[code] = pic
+        if page * 1000 >= total:
+            break
+        page += 1
+    return pics
+
+
+def http_get_bytes(url, retries=3):
+    last = None
+    for attempt in range(retries):
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "image/*"})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                return resp.read()
+        except (urllib.error.URLError, TimeoutError) as e:
+            last = e
+        time.sleep(2 * (attempt + 1))
+    raise ApiError(f"사진 받기 실패: {last}")
+
+
+def shrink_photo(raw):
+    from PIL import Image  # 사진 처리할 때만 필요
+    im = Image.open(io.BytesIO(raw))
+    im = im.convert("RGB")
+    if im.width > PHOTO_WIDTH:
+        im = im.resize((PHOTO_WIDTH, round(im.height * PHOTO_WIDTH / im.width)), Image.LANCZOS)
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=82, optimize=True, progressive=True)
+    return buf.getvalue()
+
+
+def sync_photos(codes, pics, data_dir=DATA_DIR, getter=None):
+    """현직 의원(codes)의 사진을 맞춘다. 돌려주는 값: (새로 받은 수, 실패 수)."""
+    getter = getter or http_get_bytes
+    pdir = photo_dir_for(data_dir)
+    os.makedirs(pdir, exist_ok=True)
+    idx_path = os.path.join(data_dir, "photos.json")
+    idx = load_json(idx_path, {})
+    new, failed = 0, 0
+    for code in sorted(codes):
+        src = pics.get(code)
+        if not src:
+            continue
+        path = os.path.join(pdir, f"{code}.jpg")
+        if idx.get(code, {}).get("src") == src and os.path.exists(path):
+            continue
+        try:
+            out = shrink_photo(getter(src))
+        except Exception as e:  # 사진 한 장이 실패해도 명단 갱신은 계속
+            print(f"  사진 실패 {code}: {e}")
+            failed += 1
+            continue
+        with open(path, "wb") as f:
+            f.write(out)
+        idx[code] = {"src": src, "v": hashlib.sha1(out).hexdigest()[:8]}
+        new += 1
+    dump_json(idx_path, idx)
+    return new, failed
+
+
+def attach_photos(members, data_dir=DATA_DIR):
+    """members.json 의 photo 필드: 저장된 사진이 있는 의원만 'photos/<코드>.jpg?v=<버전>'."""
+    idx = load_json(os.path.join(data_dir, "photos.json"), {})
+    pdir = photo_dir_for(data_dir)
+    for m in members:
+        ent = idx.get(m["code"])
+        if ent and os.path.exists(os.path.join(pdir, f"{m['code']}.jpg")):
+            m["photo"] = f"photos/{m['code']}.jpg?v={ent.get('v', '')}"
+
+
 def run(rows, data_dir=DATA_DIR, now=None):
     """수집한 rows로 파일을 갱신하고 (이벤트 수, 신규 기준 여부)를 돌려준다."""
     now = now or datetime.now(KST)
@@ -326,6 +423,7 @@ def run(rows, data_dir=DATA_DIR, now=None):
         "baselineDate": prev_meta.get("baselineDate") or today,
         "lastChangeDate": entries[0]["date"] if entries else None,
     }
+    attach_photos(cur, data_dir)
     dump_json(os.path.join(data_dir, "members.json"), cur)
     dump_json(os.path.join(data_dir, "changes.json"), {"entries": entries})
     # 퇴직자 명단 (무기한): 처음 만들 때는 지금까지의 변동 기록에서 '제외'를 옮겨 담는다
