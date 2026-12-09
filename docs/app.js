@@ -678,7 +678,7 @@ function memberRow(m, q, tq) {
   const key = 'm:' + m.id, ks = knownStaffCount(m);
   const badges = knownBadge(key) + (ks ? '<span class="chip known">아는 보좌진 ' + ks + '명</span>' : '');
   return '<div class="rowwrap">' + rowStar(key) + '<a class="row" href="#m-' + esc(m.id) + '"><div class="nm">' + hl(m.name, q) + dutyBadge(m) + '</div><div class="sub">'
-    + pty(m.party) + (m.district ? ' ' + hl(m.district, q) : '') + (roomOf(m.office) ? (m.district ? ' · ' : ' ') + esc(roomOf(m.office)) : '') + '</div>' + (tq ? termsTag(m, tq) : '') + (q && !matchMember(m, q) ? ((h) => h ? areaTag(h, q) : '')(areaHits(m, q)) : '')
+    + pty(m.party) + (m.district ? ' ' + hl(m.district, q) : '') + (roomOf(m.office) ? (m.district ? ' · ' : ' ') + (roomHit(m, tq) ? hl(roomOf(m.office), roomHit(m, tq)) : /\d/.test(q) ? hl(roomOf(m.office), q.replace(/[^\d호]/g, '')) : esc(roomOf(m.office))) : '') + '</div>' + (tq ? termsTag(m, tq) : '') + (q && !matchMember(m, q) ? ((h) => h ? areaTag(h, q) : '')(areaHits(m, q)) : '')
     + (badges ? '<div class="badges">' + badges + '</div>' : '') + knowersLine(key) + memoLine(key) + '</a></div>';
 }
 function staffRow(e, q) {
@@ -691,31 +691,42 @@ const byParty = (m) => (!party || m.party === party) && (!committee || m.committ
 const roomOf = (office) => { const m = String(office || '').match(/\d+\s*호/); return m ? m[0].replace(/\s+/g, '') : String(office || '').trim(); };
 const squash = (s) => String(s || '').toLowerCase().replace(/\s+/g, '');
 // 의원 이름 또는 선거구에 검색어가 들어 있으면 일치 (선거구는 띄어쓰기 무시: '강남갑'으로도 '서울 강남구갑'을 찾음)
-const matchMember = (m, q) => m.name.toLowerCase().indexOf(q.toLowerCase()) >= 0 || squash(m.district).indexOf(squash(q)) >= 0;
+// 의원 검색: 이름 · 선거구 · 사무실 호실('901', '901호', '의원회관 901')
+const matchMember = (m, q) => m.name.toLowerCase().indexOf(q.toLowerCase()) >= 0 || squash(m.district).indexOf(squash(q)) >= 0
+  || (/\d|회관|본관/.test(q) && squash(m.office).indexOf(squash(q)) >= 0);
 // 선수·대수 검색: '초선', '재선', '3선' / 대수는 앞부분만 쳐도 된다: '2' → 20대·21대·22대, '21' → 21대, '21대'·'제21대' → 21대
 // 나머지 낱말은 이름·선거구·선거구역(행정동·읍면·시군구)에서 찾는다: '초선 성동구', '21 왕십리'
 function parseQuery(q) {
-  const pq = { terms: [], unitPre: [], unitExact: [], text: '', has: false };
+  const pq = { terms: [], unitPre: [], unitExact: [], nums: [], text: '', has: false };
   const rest = [];
   String(q || '').trim().split(/[\s,·]+/).filter(Boolean).forEach((t) => {
     let x;
     if ((x = t.match(/^제?(\d{1,2})대$/))) pq.unitExact.push(String(+x[1]));
-    else if ((x = t.match(/^제?(\d{1,2})$/))) pq.unitPre.push(x[1]);
+    else if ((x = t.match(/^제(\d{1,2})$/))) pq.unitPre.push(x[1]);
+    // 숫자만 친 경우: 호실 번호 앞부분('9' → 9xx호, '90' → 90x호), 두 자리까지는 대수 앞부분('2' → 2x대)도 함께 찾는다
+    else if (/^\d+$/.test(t)) pq.nums.push(t);
     else if (/^(초선|재선|\d{1,2}선)$/.test(t)) pq.terms.push(t);
     else rest.push(t);
   });
   pq.text = rest.join(' ');
-  pq.has = !!(pq.terms.length || pq.unitPre.length || pq.unitExact.length);
+  pq.has = !!(pq.terms.length || pq.unitPre.length || pq.unitExact.length || pq.nums.length);
   return pq;
 }
 const unitsOf = (m) => String(m.units || '').split(',').map((x) => x.trim().replace(/^제/, '').replace(/대$/, '')).filter(Boolean);
-const unitHit = (u, pq) => pq.unitExact.indexOf(u) >= 0 || pq.unitPre.some((p) => u.indexOf(p) === 0);
+const roomNo = (m) => (String(m.office || '').match(/(\d+)\s*호/) || [])[1] || '';
+const numUnit = (n, u) => n.length <= 2 && u.indexOf(n) === 0;
+const unitHit = (u, pq) => pq.unitExact.indexOf(u) >= 0 || pq.unitPre.some((p) => u.indexOf(p) === 0) || pq.nums.some((n) => numUnit(n, u));
 const matchTerm = (m, pq) => pq.terms.every((t) => m.terms === t)
   && pq.unitExact.every((u) => unitsOf(m).indexOf(u) >= 0)
-  && pq.unitPre.every((p) => unitsOf(m).some((u) => u.indexOf(p) === 0));
+  && pq.unitPre.every((p) => unitsOf(m).some((u) => u.indexOf(p) === 0))
+  && pq.nums.every((n) => roomNo(m).indexOf(n) === 0 || unitsOf(m).some((u) => numUnit(n, u)));
+// 숫자 검색에서 호실이 맞은 경우 강조할 숫자
+const roomHit = (m, pq) => (pq && pq.nums.find((n) => roomNo(m).indexOf(n) === 0)) || '';
 // 선수 검색 결과 줄에 보이는 선수·대수 (찾은 부분은 강조)
 function termsTag(m, pq) {
   if (!m.terms && !unitsOf(m).length) return '';
+  // 숫자만 쳤고 대수는 안 맞은 경우(호실로만 찾은 경우)는 선수 줄을 생략
+  if (!pq.terms.length && !pq.unitExact.length && !pq.unitPre.length && !unitsOf(m).some((u) => unitHit(u, pq))) return '';
   const t = m.terms ? (pq.terms.indexOf(m.terms) >= 0 ? '<mark>' + esc(m.terms) + '</mark>' : esc(m.terms)) : '';
   const us = unitsOf(m).map((u) => unitHit(u, pq) ? '<mark>' + esc(u) + '대</mark>' : esc(u) + '대');
   return '<div class="sub tline">' + t + (us.length ? ' <span class="units">(' + us.map((u) => '<span class="nw">' + u + '</span>').join(', ') + ')</span>' : '') + '</div>';
