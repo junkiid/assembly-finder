@@ -1,5 +1,5 @@
 /* 의원·보좌진 찾기
- * 데이터: data/members.json, data/changes.json, data/meta.json, data/departed.json(퇴직자 명단, 무기한) (매일 자동 갱신)
+ * 데이터: data/members.json, data/changes.json, data/meta.json, data/departed.json(퇴직자 명단, 무기한) (매일 자동 갱신), data/districts.json(제22대 선거구역표, 고정)
  * 개인 모드: 내가 표시한 '아는 사람'과 내 메모
  * 팀 모드  : 팀원들이 표시한 '아는 사람'을 합쳐서 보여줌 (메모는 본인만 보임)
  */
@@ -22,7 +22,7 @@ const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { retur
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* 저장 불가 환경 */ } };
 
 /* ---------- 상태 ---------- */
-let members = [], staffIdx = [], memberById = {}, validKeys = {}, meta = {}, changes = [], departed = [];
+let members = [], staffIdx = [], memberById = {}, validKeys = {}, meta = {}, changes = [], departed = [], districtAreas = {};
 let mode = lsGet(LS_MODE) === 'team' ? 'team' : 'personal';
 let query = '', party = '', committee = '', lastQuery = '', chgOnly = false, showChanges = false;
 let sb = null, me = null, authOpen = false, authMsg = '', inited = false, lastEmail = '';
@@ -618,6 +618,8 @@ async function loadData() {
     const [m, c, t] = await Promise.all([get('data/members.json'), get('data/changes.json'), get('data/meta.json')]);
     // 퇴직자 명단(무기한 보관): 없거나 못 읽어도 나머지 화면은 그대로 동작
     try { const dp = await get('data/departed.json'); departed = (dp && dp.entries) || []; } catch (err) { departed = []; }
+    // 선거구역표(선거구별 행정동·읍면): 선거구 획정이 바뀔 때만 다시 만드는 고정 자료
+    try { const da = await get('data/districts.json'); districtAreas = (da && da.districts) || {}; } catch (err) { districtAreas = {}; }
     meta = t || {}; changes = (c && c.entries) || [];
     setMembers(Array.isArray(m) ? m : []);
   } catch (e) {
@@ -763,7 +765,7 @@ function renderMember(m, keep) {
     + (mine ? '<input class="memo" data-memo="' + esc(mk) + '" maxlength="200" placeholder="내 메모 (어디서 알게 됐는지, 연락 이력 등 · 나에게만 보임)" value="' + esc(myMemos[mk] || '') + '" aria-label="의원 메모">' : '') + '</div>'
     + teamKnow
     + '<dl class="facts"><div><dt>정당</dt><dd>' + (m.party ? pty(m.party) : '-') + '</dd></div>'
-    + fact('선거구', m.district) + termsFact(m) + fact('사무실', m.office) + fact('직책', m.role) + assemblyLink(m) + '</dl>'
+    + districtFact(m) + termsFact(m) + fact('사무실', m.office) + fact('직책', m.role) + assemblyLink(m) + '</dl>' + districtPanel(m)
     + '<section class="sec"><h4>소속 위원회 <span class="count">' + m.committees.length + '곳</span></h4>' + cm + '</section>'
     + sections
     + '<p class="hint">☆는 내가 아는 의원·보좌진 표시입니다. 이름을 누르면 그 이름으로 전체 의원실을 검색합니다. 이름만으로는 같은 사람인지 구분할 수 없습니다.</p></article>';
@@ -774,7 +776,7 @@ const fact = (k, v) => '<div><dt>' + k + '</dt><dd>' + (v ? esc(v) : '-') + '</d
 function termsFact(m) {
   const units = String(m.units || '').split(',').map(x => x.trim().replace(/^제/, '')).filter(Boolean);
   if (!m.terms && !units.length) return fact('선수', '');
-  return '<div><dt>선수</dt><dd>' + esc(m.terms || '') + (units.length ? ' <span class="units">(' + esc(units.join(', ')) + ')</span>' : '') + '</dd></div>';
+  return '<div><dt>선수</dt><dd>' + esc(m.terms || '') + (units.length ? ' <span class="units">(' + units.map((u) => '<span class="nw">' + esc(u) + '</span>').join(', ') + ')</span>' : '') + '</dd></div>';
 }
 // 국회 홈페이지 의원 세부 페이지: 주소는 영문 이름에서 띄어쓰기를 뺀 대문자 (예: KANG KYUNGSOOK → KANGKYUNGSOOK)
 // 영문 이름 규칙과 다른 주소를 쓰는 의원(또는 API에 영문 이름이 없는 의원)은 여기서 직접 지정한다 (의원 코드 기준)
@@ -873,6 +875,46 @@ function assemblyLink(m) {
   if (namu) links.push('<a class="extlink" href="https://namu.wiki/w/' + encodeURIComponent(namu) + '" target="_blank" rel="noopener">나무위키 ↗</a>');
   if (!links.length) return '';
   return '<div><dt>관련페이지</dt><dd class="rellinks">' + links.join('') + '</dd></div>';
+}
+
+/* ---------- 선거구역 (제22대 총선 선거구역표) ----------
+   명단의 선거구 이름(예: '서울 광진구갑')으로 찾는다. 광주·전남 통합 뒤 이름('전남광주통합특별시 북구갑')과 세종('세종특별자치시갑')도 찾는다. */
+const AREA_ALIAS = { '전남광주통합특별시': ['광주', '전남'] };
+function districtArea(m) {
+  const d = String(m.district || '').trim();
+  if (!d || d === '비례대표') return null;
+  if (districtAreas[d]) return districtAreas[d];
+  const sp = d.indexOf(' ');
+  if (sp < 0) { const k = d.indexOf('세종특별자치시') === 0 ? '세종 ' + d : ''; return (k && districtAreas[k]) || null; }
+  const region = d.slice(0, sp), name = d.slice(sp + 1);
+  for (const r of (AREA_ALIAS[region] || [])) if (districtAreas[r + ' ' + name]) return districtAreas[r + ' ' + name];
+  return null;
+}
+// '성동구 왕십리제2동, 마장동, 중구 일원' → [{area:'성동구', items:['왕십리제2동','마장동']}, {area:'중구', all:true}]
+function areaGroups(text) {
+  const groups = [];
+  let cur = null;
+  String(text || '').split(/\s*,\s*/).filter(Boolean).forEach((tok) => {
+    let pre = '', rest = tok, mm;
+    while ((mm = rest.match(/^(\S+[시군구])\s+(.+)$/))) { pre += (pre ? ' ' : '') + mm[1]; rest = mm[2]; }
+    if (pre || !cur) { cur = { area: pre, items: [], all: false }; groups.push(cur); }
+    if (rest === '일원') cur.all = true; else cur.items.push(rest);
+  });
+  return groups;
+}
+function districtFact(m) {
+  const area = districtArea(m);
+  if (!area) return fact('선거구', m.district);
+  return '<div><dt>선거구</dt><dd><button type="button" class="distbtn" data-dist aria-expanded="false" aria-controls="distpanel">'
+    + esc(m.district) + ' <span class="caret" aria-hidden="true">▾</span></button></dd></div>';
+}
+function districtPanel(m) {
+  const area = districtArea(m);
+  if (!area) return '';
+  const gs = areaGroups(area), n = gs.reduce((a, g) => a + g.items.length, 0);
+  const rows = gs.map((g) => '<div class="dpg">' + (g.area ? '<b>' + esc(g.area) + '</b>' : '')
+    + (g.all ? '<span class="dpall">전체</span>' : '<span class="dpitems">' + g.items.map((x) => '<span class="nw">' + esc(x) + '</span>').join(', ') + '</span>') + '</div>').join('');
+  return '<div class="distpanel" id="distpanel" hidden><div class="dphead"><span>선거구역</span><small>' + (n && !gs.some((g) => g.all) ? '행정동·읍면 ' + n + '곳 · ' : '') + '제22대 총선 선거구역표 기준</small></div>' + rows + '</div>';
 }
 
 /* ---------- 팀원별 통계 (관리자 모드에서만) ----------
@@ -1222,6 +1264,8 @@ $('#view').addEventListener('submit', (e) => {
   e.preventDefault(); savePhone(f.getAttribute('data-phone-form'), f.querySelector('input').value);
 });
 $('#view').addEventListener('click', (e) => {
+  const db = e.target.closest('[data-dist]');
+  if (db) { const p = document.getElementById('distpanel'); if (p) { const open = p.hidden; p.hidden = !open; db.setAttribute('aria-expanded', open ? 'true' : 'false'); } return; }
   if (e.target.closest('[data-kseen]')) { if (changes.length) lsSet(kseenKey(), changes[0].date); render(true); return; }
   if (e.target.closest('[data-openchg]')) {
     if (changes.length) lsSet(kseenKey(), changes[0].date);

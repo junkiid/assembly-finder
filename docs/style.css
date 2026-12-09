@@ -373,5 +373,16 @@ header h1.brand .ttl{font-family:'Hahmlet',var(--font-name);font-weight:800;font
 .row .tline{margin-top:4px}
 .row .tline .nw{white-space:nowrap}
 .facts dd .units{font-weight:400;color:var(--muted);font-size:.9em}
+.distbtn{font:inherit;font-weight:500;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left;border-bottom:1px dashed color-mix(in srgb,var(--accent) 55%,transparent)}
+.distbtn .caret{color:var(--accent);font-size:.8em;display:inline-block;transition:transform .15s}
+.distbtn[aria-expanded="true"] .caret{transform:rotate(180deg)}
+.distpanel{margin:4px 0 12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--accent) 5%,transparent)}
+.distpanel .dphead{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin-bottom:8px}
+.distpanel .dphead span{font-weight:600}
+.distpanel .dphead small{color:var(--muted);font-size:12px}
+.distpanel .dpg{line-height:1.7;font-size:14px}
+.distpanel .dpg+.dpg{margin-top:6px}
+.distpanel .dpg b{font-weight:600;margin-right:8px}
+.distpanel .dpall{color:var(--muted)}
 .facts dd.rellinks{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
 .extlink:hover{border-bottom-color:var(--accent)}
