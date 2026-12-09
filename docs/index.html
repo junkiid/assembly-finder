@@ -10,13 +10,15 @@
 <meta name="apple-mobile-web-app-title" content="국회 네트워크">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600&family=Noto+Serif+KR:wght@600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261209d">
+<!-- 제목 전용 글꼴: 제목 8글자만 받아 온다 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@800&display=swap&text=%EA%B5%AD%ED%9A%8C%EB%84%A4%ED%8A%B8%EC%9B%8C%ED%81%AC%EA%B4%80%EB%A6%AC">
+<link rel="stylesheet" href="style.css?v=20261209e">
 </head>
 <body>
 <div class="wrap" id="app">
   <header>
     <div>
-      <h1><a href="#" id="homeLink" title="메인 화면으로">국회 네트워크 관리</a></h1>
+      <h1 class="brand"><a href="#" id="homeLink" title="메인 화면으로"><img class="logo" src="apple-touch-icon.png" alt="" width="40" height="40"><span class="ttl">국회 네트워크 관리</span></a></h1>
       <p class="meta" id="meta"></p>
       <p class="meta" id="updated"></p>
     </div>
@@ -54,6 +56,6 @@
 <noscript>이 페이지는 JavaScript가 필요합니다.</noscript>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="app.js?v=20261209d"></script>
+<script src="app.js?v=20261209e"></script>
 </body>
 </html>
