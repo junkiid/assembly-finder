@@ -748,8 +748,14 @@ function renderMember(m, keep) {
 }
 const fact = (k, v) => '<div><dt>' + k + '</dt><dd>' + (v ? esc(v) : '-') + '</dd></div>';
 // 국회 홈페이지 의원 세부 페이지: 주소는 영문 이름에서 띄어쓰기를 뺀 대문자 (예: KANG KYUNGSOOK → KANGKYUNGSOOK)
+// 영문 이름 규칙과 다른 주소를 쓰는 의원(또는 API에 영문 이름이 없는 의원)은 여기서 직접 지정한다 (의원 코드 기준)
+const ASSEMBLY_SLUG = {
+  'CC78321E': 'ChoiHyuckJin',
+  'MRS4949T': 'LEESOHEE',
+  'NLS46526': 'LEEJONHWOOK'   // 최혁진 · 이소희 · 이종욱 (2026-12-09 확인)
+};
 function assemblyLink(m) {
-  const slug = String(m.eng || '').replace(/[^A-Za-z]/g, '').toUpperCase();
+  const slug = ASSEMBLY_SLUG[m.code] || String(m.eng || '').replace(/[^A-Za-z]/g, '').toUpperCase();
   if (!slug) return '';
   return '<div><dt>국회 홈페이지</dt><dd><a class="extlink" href="https://www.assembly.go.kr/members/22nd/' + slug + '" target="_blank" rel="noopener">의원 페이지 ↗</a></dd></div>';
 }
