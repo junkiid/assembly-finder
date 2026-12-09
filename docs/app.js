@@ -740,13 +740,19 @@ function renderMember(m, keep) {
     + (mine ? '<input class="memo" data-memo="' + esc(mk) + '" maxlength="200" placeholder="내 메모 (어디서 알게 됐는지, 연락 이력 등 · 나에게만 보임)" value="' + esc(myMemos[mk] || '') + '" aria-label="의원 메모">' : '') + '</div>'
     + teamKnow
     + '<dl class="facts"><div><dt>정당</dt><dd>' + (m.party ? pty(m.party) : '-') + '</dd></div>'
-    + fact('선거구', m.district) + fact('선수', m.terms) + fact('사무실', m.office) + fact('직책', m.role) + assemblyLink(m) + '</dl>'
+    + fact('선거구', m.district) + termsFact(m) + fact('사무실', m.office) + fact('직책', m.role) + assemblyLink(m) + '</dl>'
     + '<section class="sec"><h4>소속 위원회 <span class="count">' + m.committees.length + '곳</span></h4>' + cm + '</section>'
     + sections
     + '<p class="hint">☆는 내가 아는 의원·보좌진 표시입니다. 이름을 누르면 그 이름으로 전체 의원실을 검색합니다. 이름만으로는 같은 사람인지 구분할 수 없습니다.</p></article>';
   if (!keep) window.scrollTo(0, 0);
 }
 const fact = (k, v) => '<div><dt>' + k + '</dt><dd>' + (v ? esc(v) : '-') + '</dd></div>';
+// 선수 + 당선 대수: "재선 (21대, 22대)". 대수 정보가 아직 없으면 선수만 보인다
+function termsFact(m) {
+  const units = String(m.units || '').split(',').map(x => x.trim().replace(/^제/, '')).filter(Boolean);
+  if (!m.terms && !units.length) return fact('선수', '');
+  return '<div><dt>선수</dt><dd>' + esc(m.terms || '') + (units.length ? ' <span class="units">(' + esc(units.join(', ')) + ')</span>' : '') + '</dd></div>';
+}
 // 국회 홈페이지 의원 세부 페이지: 주소는 영문 이름에서 띄어쓰기를 뺀 대문자 (예: KANG KYUNGSOOK → KANGKYUNGSOOK)
 // 영문 이름 규칙과 다른 주소를 쓰는 의원(또는 API에 영문 이름이 없는 의원)은 여기서 직접 지정한다 (의원 코드 기준)
 const ASSEMBLY_SLUG = {

@@ -129,6 +129,7 @@ def normalize(rows):
             "role": (r.get("JOB_RES_NM") or "").strip(),
             "eng": (r.get("ENG_NM") or "").strip(),   # 영문 이름: 국회 홈페이지 의원 주소에 쓴다
             "terms": (r.get("REELE_GBN_NM") or "").strip(),   # 선수: 초선·재선·3선 …
+            "units": (r.get("UNITS") or "").strip(),   # 당선 대수: "제21대, 제22대"
             "committees": split_names(r.get("CMIT_NM") or r.get("CMITS")),
             "staff": {
                 "보좌관": split_names(r.get("STAFF")),
