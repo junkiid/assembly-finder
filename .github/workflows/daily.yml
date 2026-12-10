@@ -1,12 +1,10 @@
 name: 명단 갱신 및 배포
 
 on:
-  schedule:
-    # 국회 API는 매일 새벽 0:35~1:35 사이에 갱신된다 (2026-12 추적 결과, archive/api-watch 참고).
-    # 자동 갱신: 한국 시간 02:07 / 02:37 두 번. 03:00까지 그날 갱신이 없으면 Claude 예약 작업이 수동 실행한다. 먼저 한 번 성공하면 나머지는 같은 날 재실행이라 변동 안내가 중복되지 않는다.
-    # (정각은 실행이 가장 많이 몰려 늦어지므로 7분으로 비켜 둔다)
-    - cron: "7 17 * * *"
-    - cron: "37 17 * * *"
+  # GitHub 자체 예약(schedule)은 몇 시간씩 늦거나 빠지는 일이 잦아 쓰지 않는다.
+  # 매일 한국 시간 02:07에 Supabase 예약 작업(pg_cron: assembly-daily-dispatch)이 수동 실행을 요청하고,
+  # 03:00에 Claude 예약 작업이 그날 실행을 확인해 없거나 실패했으면 다시 실행한다.
+  # (국회 API는 매일 새벽 0:35~1:35 사이에 갱신된다. archive/api-watch 참고)
   workflow_dispatch:       # Actions 탭에서 '수동 실행' 가능
   push:
     branches: [main]
