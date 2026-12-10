@@ -1,6 +1,49 @@
 {
  "entries": [
   {
+   "date": "2026-12-11",
+   "events": [
+    {
+     "code": "S824682L",
+     "committee": "국토교통위원회",
+     "name": "박홍근",
+     "type": "committee_added"
+    },
+    {
+     "code": "S824682L",
+     "committee": "행정안전위원회",
+     "name": "박홍근",
+     "type": "committee_removed"
+    },
+    {
+     "code": "TJW93720",
+     "committee": "행정안전위원회",
+     "name": "전용기",
+     "type": "committee_added"
+    },
+    {
+     "code": "TJW93720",
+     "committee": "국토교통위원회",
+     "name": "전용기",
+     "type": "committee_removed"
+    },
+    {
+     "code": "9VR65006",
+     "name": "윤영석",
+     "person": "노하은",
+     "role": "비서",
+     "type": "staff_added"
+    },
+    {
+     "code": "SLW27496",
+     "name": "나경원",
+     "person": "남윤경",
+     "role": "비서관",
+     "type": "staff_removed"
+    }
+   ]
+  },
+  {
    "date": "2026-12-10",
    "events": [
     {
