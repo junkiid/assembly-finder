@@ -1,6 +1,42 @@
 {
  "entries": [
   {
+   "date": "2026-12-12",
+   "events": [
+    {
+     "code": "K5F2023J",
+     "committee": "기후에너지환경노동위원회",
+     "name": "이학영",
+     "type": "committee_added"
+    },
+    {
+     "code": "K5F2023J",
+     "committee": "국방위원회",
+     "name": "이학영",
+     "type": "committee_removed"
+    },
+    {
+     "code": "MLH1404S",
+     "committee": "국방위원회",
+     "name": "김민석",
+     "type": "committee_added"
+    },
+    {
+     "code": "MLH1404S",
+     "committee": "기후에너지환경노동위원회",
+     "name": "김민석",
+     "type": "committee_removed"
+    },
+    {
+     "code": "SLW27496",
+     "name": "나경원",
+     "person": "김경훈",
+     "role": "비서관",
+     "type": "staff_added"
+    }
+   ]
+  },
+  {
    "date": "2026-12-11",
    "events": [
     {
