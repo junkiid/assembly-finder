@@ -1,6 +1,53 @@
 {
  "entries": [
   {
+   "date": "2026-12-13",
+   "events": [
+    {
+     "code": "5K93695T",
+     "name": "김승수",
+     "person": "박태영",
+     "role": "비서",
+     "type": "staff_added"
+    },
+    {
+     "code": "8P37634C",
+     "name": "강득구",
+     "person": "유태걸",
+     "role": "비서관",
+     "type": "staff_added"
+    },
+    {
+     "code": "YM42715P",
+     "name": "김준혁",
+     "person": "박민지",
+     "role": "비서관",
+     "type": "staff_added"
+    },
+    {
+     "code": "1WE5693J",
+     "name": "김태년",
+     "person": "박가영",
+     "role": "비서",
+     "type": "staff_removed"
+    },
+    {
+     "code": "8P37634C",
+     "name": "강득구",
+     "person": "배경민",
+     "role": "비서관",
+     "type": "staff_removed"
+    },
+    {
+     "code": "SLW27496",
+     "name": "나경원",
+     "person": "송현제",
+     "role": "비서관",
+     "type": "staff_removed"
+    }
+   ]
+  },
+  {
    "date": "2026-12-12",
    "events": [
     {
