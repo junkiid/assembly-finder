@@ -1,6 +1,35 @@
 {
  "entries": [
   {
+   "date": "2026-12-15",
+   "events": [
+    {
+     "code": "GJK57930",
+     "committee": "법제사법위원회",
+     "name": "주진우",
+     "type": "committee_added"
+    },
+    {
+     "code": "GJK57930",
+     "committee": "행정안전위원회",
+     "name": "주진우",
+     "type": "committee_removed"
+    },
+    {
+     "code": "N4R2421C",
+     "committee": "행정안전위원회",
+     "name": "박덕흠",
+     "type": "committee_added"
+    },
+    {
+     "code": "N4R2421C",
+     "committee": "법제사법위원회",
+     "name": "박덕흠",
+     "type": "committee_removed"
+    }
+   ]
+  },
+  {
    "date": "2026-12-13",
    "events": [
     {
