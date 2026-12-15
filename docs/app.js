@@ -31,7 +31,9 @@ let myMarks = new Set(), myMemos = {}, othersMarks = [], profiles = {}, kmap = {
 let admins = new Set(), adminOn = false, markAt = {}, statSort = 'people', statUser = '', statTab = 'solo';
 const isAdmin = () => !!(me && admins.has(me.uid));
 const adminMode = () => isAdmin() && adminOn;
-let phones = {}, regs = {}, phonesOk = true, editPhoneKey = '', importState = null;   // 전화번호는 로그인했을 때만 불러오고, 이 브라우저에 저장하지 않는다
+let phones = {}, regs = {}, phonesOk = true, editPhoneKey = '', importState = null;
+// 팀 메모: 의원실(의원 코드)별로 팀원 모두가 보는 메모. 로그인했을 때만 불러오고 이 브라우저에 저장하지 않는다
+let teamMemos = {}, tmOk = false, tmEdit = null, tmOpen = new Set();   // tmEdit: { code, id(수정할 메모, 새 메모는 0) }   // 전화번호는 로그인했을 때만 불러오고, 이 브라우저에 저장하지 않는다
 let pending = 0, queue = Promise.resolve();
 const memoTimers = {};
 
@@ -232,8 +234,10 @@ function adminHtml() {
     + '<label class="chk"><input type="checkbox" id="adminOn"' + (adminOn ? ' checked' : '') + '> 관리자 모드 켜기</label>'
     + (adminOn ? '<a class="btn" href="#admin" id="statsLink" data-closeauth="1">📊 팀원별 통계 보기</a>'
       + '<button type="button" class="btn" id="exportCsv">⬇ 팀 전체 데이터 CSV 내려받기</button>'
-      + '<p class="hint" style="margin:0">의원실·이름·직급·전화번호·등록자·등록일·아는 팀원(★ 표시일)을 한 사람당 한 줄로 내려받습니다. 팀원 메모는 들어가지 않습니다. 전화번호가 들어 있으니 파일 보관에 주의하세요.</p>' : '')
-    + '<p class="hint" style="margin:0">켜면 의원 상세 화면에서 팀원이 잘못 단 ★ 표시와 전화번호 등록 기록 옆에 × 버튼이 보입니다. 전화번호는 누가 등록했든 고치거나 지울 수 있습니다. 팀원의 메모는 관리자도 볼 수 없습니다.</p></div>';
+      + '<p class="hint" style="margin:0">의원실·이름·직급·전화번호·등록자·등록일·아는 팀원(★ 표시일)을 한 사람당 한 줄로 내려받습니다. 팀원 개인 메모는 들어가지 않습니다. 전화번호가 들어 있으니 파일 보관에 주의하세요.</p>'
+      + (tmOk ? '<button type="button" class="btn" id="exportTm">⬇ 팀 메모 CSV 내려받기</button>'
+        + '<p class="hint" style="margin:0">모든 의원실의 팀 메모를 날짜·의원실·안건·내용·작성자 순으로 내려받습니다. (최근 날짜가 위)</p>' : '') : '')
+    + '<p class="hint" style="margin:0">켜면 의원 상세 화면에서 팀원이 잘못 단 ★ 표시와 전화번호 등록 기록 옆에 × 버튼이 보입니다. 전화번호는 누가 등록했든 고치거나 지울 수 있고, 팀 메모도 누가 썼든 고치거나 지울 수 있습니다. 팀원의 개인 메모는 관리자도 볼 수 없습니다.</p></div>';
 }
 // 팀 전체 데이터 CSV: ★ 표시되었거나 전화번호가 있는 사람마다 한 줄 (엑셀에서 한글이 깨지지 않게 BOM을 붙인다)
 function teamCsv() {
@@ -284,6 +288,113 @@ async function adminDelete(table, key, uid, label) {
   if (table === 'marks') othersMarks = othersMarks.filter((x) => !(x.key === key && x.user_id === uid));
   else regs[key] = (regs[key] || []).filter((x) => x.uid !== uid);
   rebuildKmap(); setStatus(label + ' 지웠습니다.'); render(true);
+}
+/* ---------- 팀 메모 (의원실별, 팀원 모두가 봄) ---------- */
+const todayStr = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const dotDate = (s) => String(s || '').slice(0, 10).replace(/-/g, '.');
+const tmSorted = (code) => (teamMemos[code] || []).slice().sort((a, b) => (a.memo_date < b.memo_date ? 1 : a.memo_date > b.memo_date ? -1 : (a.created_at < b.created_at ? 1 : -1)));
+const tmCanEdit = (r) => !!me && (r.created_by === me.uid || adminMode());
+function tmForm(code, r) {
+  return '<div class="tmform" data-tmform="' + esc(code) + '">'
+    + '<div class="tmrow"><input type="date" id="tmDate" value="' + esc(r ? r.memo_date : todayStr()) + '" aria-label="날짜" required>'
+    + '<input type="text" id="tmAgenda" maxlength="200" placeholder="안건 (예: ○○법 개정안 협조 요청)" value="' + esc(r ? r.agenda : '') + '" aria-label="안건"></div>'
+    + '<textarea id="tmBody" maxlength="2000" rows="3" placeholder="내용 (선택) · 논의 내용, 결과, 다음 할 일 등" aria-label="내용">' + esc(r ? r.body : '') + '</textarea>'
+    + '<div class="tmbtns"><button type="button" class="btn primary" data-tm-save="' + (r ? r.id : 0) + '">저장</button><button type="button" class="btn" data-tm-cancel="1">취소</button>'
+    + '<span class="tmmsg" id="tmMsg" role="status"></span></div></div>';
+}
+// 목록의 팀 메모 개수 배지: 오른쪽 위, 별(☆) 왼쪽 (다른 값: 'name' 이름 옆 / 'badges' 아는 의원 칩 줄)
+const TM_BADGE_POS = 'right';
+const tmCount = (m) => (me && tmOk && teamMemos[m.code] ? teamMemos[m.code].length : 0);
+const tmBadge = (m) => { const n = tmCount(m); return n ? '<span class="tmcount" title="팀 메모 ' + n + '건">📝 ' + n + '</span>' : ''; };
+// 팀 메모 검색: 안건·내용 (두 글자부터, 띄어쓰기 무시)
+function tmHits(m, text) {
+  if (!me || !tmOk) return null;
+  const qq = squash(text); if (qq.length < 2) return null;
+  const hits = tmSorted(m.code).filter((r) => squash(r.agenda + ' ' + (r.body || '')).indexOf(qq) >= 0);
+  return hits.length ? hits : null;
+}
+function tmTag(hits, text) {
+  const r = hits[0], inAgenda = squash(r.agenda).indexOf(squash(text)) >= 0;
+  let snip = esc(r.agenda);
+  if (inAgenda) snip = hl(r.agenda, text);
+  else { const b = String(r.body || '').replace(/\s+/g, ' '), i = b.toLowerCase().indexOf(text.toLowerCase());
+    snip = esc(r.agenda) + ' <span class="units">— ' + (i >= 0 ? (i > 12 ? '…' : '') + hl(b.slice(Math.max(0, i - 12), i + text.length + 24), text) + (i + text.length + 24 < b.length ? '…' : '') : esc(b.slice(0, 30)) + '…') + '</span>'; }
+  return '<div class="sub tline"><span class="units">팀 메모</span> ' + esc(dotDate(r.memo_date)) + ' ' + snip + (hits.length > 1 ? ' <span class="units">외 ' + (hits.length - 1) + '건</span>' : '') + '</div>';
+}
+function teamMemoSection(m) {
+  if (!sb) return '';
+  if (!me) return '<section class="sec tmemo"><h4><span class="tmtoggle off">팀 메모</span></h4><p class="empty">로그인하면 이 의원실의 팀 메모를 보고 쓸 수 있습니다.</p></section>';
+  if (!tmOk) return '';
+  const list = tmSorted(m.code), ed = tmEdit && tmEdit.code === m.code ? tmEdit : null;
+  const lq = (lastQuery || '').trim();
+  if (lq && tmHits(m, lq) && !tmOpen.has('closed:' + m.code)) tmOpen.add(m.code);
+  const open = !!ed || tmOpen.has(m.code);
+  const toggle = '<button type="button" class="tmtoggle" data-tm-toggle="' + esc(m.code) + '" aria-expanded="' + (open ? 'true' : 'false') + '">팀 메모 <span class="count">' + list.length + '건</span>'
+    + (list.length ? ' <span class="tmlast">최근 ' + esc(dotDate(list[0].memo_date)) + '</span>' : '') + ' <span class="caret" aria-hidden="true">▾</span></button>';
+  if (!open) return '<section class="sec tmemo"><h4>' + toggle + '</h4></section>';
+  const items = list.map((r) => {
+    if (ed && ed.id === r.id) return tmForm(m.code, r);
+    const edited = r.updated_at && r.created_at && r.updated_at.slice(0, 16) !== r.created_at.slice(0, 16);
+    return '<div class="tmi"><div class="tmh"><span class="tmd">' + esc(dotDate(r.memo_date)) + '</span><b>' + esc(r.agenda) + '</b></div>'
+      + (r.body ? '<div class="tmb">' + esc(r.body) + '</div>' : '')
+      + '<div class="tmm">' + esc(whoName(r.created_by)) + ' 작성'
+      + (edited ? ' · ' + esc(whoName(r.updated_by || r.created_by)) + ' 수정 ' + esc(dotDate(r.updated_at)) : '')
+      + (tmCanEdit(r) ? ' <button type="button" class="linkbtn" data-tm-edit="' + r.id + '">수정</button><button type="button" class="linkbtn danger" data-tm-del="' + r.id + '">삭제</button>' : '')
+      + '</div></div>';
+  }).join('');
+  return '<section class="sec tmemo"><h4>' + toggle
+    + (ed && !ed.id ? '' : '<button type="button" class="btn small" data-tm-new="' + esc(m.code) + '">＋ 메모 추가</button>') + '</h4>'
+    + (ed && !ed.id ? tmForm(m.code, null) : '')
+    + (items || (ed && !ed.id ? '' : '<p class="empty">아직 팀 메모가 없습니다. 만남·통화·요청 사항을 날짜와 안건으로 남겨 두세요.</p>'))
+    + '<p class="hint" style="margin:8px 0 0">팀 메모는 로그인한 팀원 모두가 봅니다. 고치기·지우기는 쓴 사람과 관리자만 할 수 있습니다. (☆ 옆 개인 메모는 지금처럼 나에게만 보입니다)</p></section>';
+}
+async function tmSave(id) {
+  const code = tmEdit && tmEdit.code; if (!code || !me) return;
+  const date = $('#tmDate').value, agenda = $('#tmAgenda').value.trim(), body = $('#tmBody').value.trim();
+  const msg = (t) => { const el = $('#tmMsg'); if (el) el.textContent = t; };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { msg('날짜를 입력하세요.'); return; }
+  if (!agenda) { msg('안건을 입력하세요.'); $('#tmAgenda').focus(); return; }
+  msg('저장하는 중…');
+  const now = new Date().toISOString();
+  const r = id
+    ? await sb.from('team_memos').update({ memo_date: date, agenda, body, updated_by: me.uid, updated_at: now }).eq('id', id)
+    : await sb.from('team_memos').insert({ member_code: code, memo_date: date, agenda, body, created_by: me.uid, updated_by: me.uid });
+  if (r.error) { msg('저장하지 못했습니다. (' + r.error.message + ')'); return; }
+  tmEdit = null;
+  await loadRemote();
+  setStatus('팀 메모를 저장했습니다.'); render(true);
+}
+async function tmDelete(id) {
+  const all = [].concat(...Object.values(teamMemos)), r0 = all.find((x) => x.id === id);
+  if (!r0 || !window.confirm('이 팀 메모를 지울까요? (' + dotDate(r0.memo_date) + ' ' + r0.agenda + ')\n되돌릴 수 없습니다.')) return;
+  const r = await sb.from('team_memos').delete().eq('id', id);
+  if (r.error) { setStatus('지우지 못했습니다. (' + r.error.message + ')', true); return; }
+  await loadRemote(); setStatus('팀 메모를 지웠습니다.'); render(true);
+}
+// 관리자: 팀 메모 전체 CSV (날짜·의원실·안건·내용·작성자)
+async function exportTeamMemos() {
+  if (!adminMode()) return;
+  setStatus('최신 팀 메모를 불러오는 중…');
+  try { await loadRemote(); } catch (e) { /* 이미 불러온 데이터로 내보낸다 */ }
+  const byCode = {}; members.forEach((m) => { byCode[m.code] = m; });
+  const stamp = (iso) => { if (!iso) return ''; const d = new Date(iso); if (isNaN(d)) return ''; return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  const nameOf = (uid) => profiles[uid] || (me && uid === me.uid ? '나' : '팀원');
+  const rows = [].concat(...Object.values(teamMemos)).map((r) => {
+    const m = byCode[r.member_code];
+    return [r.memo_date, m ? m.name + ' 의원실' : '(명단에 없는 의원실 ' + r.member_code + ')', m ? m.party || '' : '', m ? m.district || '' : '', m ? m.office || '' : '',
+      r.agenda, r.body || '', nameOf(r.created_by), stamp(r.created_at), r.updated_at && r.updated_at.slice(0, 16) !== (r.created_at || '').slice(0, 16) ? nameOf(r.updated_by) + ' ' + stamp(r.updated_at) : ''];
+  });
+  rows.sort((a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : a[1].localeCompare(b[1])));
+  const head = ['날짜', '의원실', '정당', '선거구', '사무실', '안건', '내용', '작성자', '작성 일시', '마지막 수정'];
+  const cell = (v) => { v = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[",\n;\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const text = '﻿' + [head].concat(rows).map((r) => r.map(cell).join(',')).join('\r\n');
+  const d = new Date(), st = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'assembly-network_team-memos_' + st + '.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  setStatus('팀 메모 ' + rows.length + '건을 CSV로 내려받았습니다.');
 }
 /* ---------- 연락처 CSV 가져오기 (리멤버 내보내기 양식) ---------- */
 function parseCsv(t) {
@@ -414,16 +525,18 @@ async function runImport() {
   importState = null; authMsg = '★ 표시 ' + newMarks.length + '명, 새 전화번호 ' + newPhones.length + '건' + (updPhones.length ? ', 바꾼 번호 ' + updPhones.length + '건' : '') + '을 가져왔습니다.';
   renderAuth(); render(true);
 }
-const sig = () => JSON.stringify([[...myMarks].sort(), othersMarks.map((r) => r.user_id + '|' + r.key).sort(), profiles, Object.keys(phones).map((k) => k + '|' + phones[k].phone).sort(), Object.keys(regs).map((k) => k + '|' + regs[k].map((r) => r.uid + r.phone).sort().join(',')).sort()]);
+const sig = () => JSON.stringify([[...myMarks].sort(), othersMarks.map((r) => r.user_id + '|' + r.key).sort(), profiles, Object.keys(phones).map((k) => k + '|' + phones[k].phone).sort(), Object.keys(regs).map((k) => k + '|' + regs[k].map((r) => r.uid + r.phone).sort().join(',')).sort(),
+  Object.keys(teamMemos).map((k) => k + '|' + teamMemos[k].map((r) => r.id + '@' + r.updated_at).sort().join(',')).sort()]);
 
 async function loadRemote() {
-  const [pr, mk, mm, ph, rg, ad] = await Promise.all([
+  const [pr, mk, mm, ph, rg, ad, tm] = await Promise.all([
     sb.from('profiles').select('user_id,name'),
     sb.from('marks').select('user_id,key,created_at'),
     sb.from('memos').select('key,memo').eq('user_id', me.uid),
     sb.from('phones').select('key,phone,updated_by,updated_at'),
     sb.from('phone_regs').select('key,user_id,phone,at'),
     sb.from('admins').select('user_id'),
+    sb.from('team_memos').select('id,member_code,memo_date,agenda,body,created_by,created_at,updated_by,updated_at'),
   ]);
   const err = pr.error || mk.error || mm.error;
   if (err) { setStatus('팀 데이터를 불러오지 못했습니다: ' + err.message, true); return false; }
@@ -432,6 +545,9 @@ async function loadRemote() {
   phonesOk = !ph.error; phones = {};
   if (!ph.error) ph.data.forEach((r) => { phones[r.key] = { phone: r.phone, by: r.updated_by, at: r.updated_at }; });
   admins = new Set(ad && !ad.error ? ad.data.map((r) => r.user_id) : []);
+  // 팀 메모 표가 아직 없으면(SQL 미실행) 팀 메모 기능만 숨긴다
+  tmOk = !!tm && !tm.error; teamMemos = {};
+  if (tmOk) tm.data.forEach((r) => { (teamMemos[r.member_code] = teamMemos[r.member_code] || []).push(r); });
   markAt = {}; mk.data.forEach((r) => { if (r.created_at) markAt[r.user_id + '|' + r.key] = r.created_at; });
   if (isAdmin()) adminOn = lsGet('af-admin-on-' + me.uid) === '1'; else adminOn = false;
   regs = {}; if (!rg.error) rg.data.forEach((r) => { (regs[r.key] = regs[r.key] || []).push({ uid: r.user_id, phone: r.phone, at: r.at }); });
@@ -477,7 +593,7 @@ async function pollTeam() {
   if (!(await loadRemote())) return;
   if (sig() !== before) {
     const a = document.activeElement;
-    if (!(a && a.classList && a.classList.contains('memo'))) render(true);
+    if (!(a && a.classList && a.classList.contains('memo')) && !tmEdit) render(true);   // 메모를 쓰는 중에는 화면을 다시 그리지 않는다
     updateMeta();
   }
 }
@@ -494,7 +610,7 @@ async function onSession(session) {
   inited = true;
   if (!uid) {
     const wasIn = !!me;
-    me = null; othersMarks = []; profiles = {}; phones = {}; regs = {}; admins = new Set(); adminOn = false; editPhoneKey = ''; importState = null;
+    me = null; othersMarks = []; profiles = {}; phones = {}; regs = {}; teamMemos = {}; tmOk = false; tmEdit = null; tmOpen = new Set(); admins = new Set(); adminOn = false; editPhoneKey = ''; importState = null;
     if (wasIn) useLocalCache();
     rebuildKmap();
     if (mode === 'team') mode = 'personal';
@@ -677,9 +793,10 @@ const dutyBadge = (m) => m.role === '위원장' ? '<span class="rbadge chair" ti
 function memberRow(m, q, tq) {
   const key = 'm:' + m.id, ks = knownStaffCount(m);
   const badges = knownBadge(key) + (ks ? '<span class="chip known">아는 보좌진 ' + ks + '명</span>' : '');
-  return '<div class="rowwrap">' + rowStar(key) + '<a class="row" href="#m-' + esc(m.id) + '"><div class="nm">' + hl(m.name, q) + dutyBadge(m) + '</div><div class="sub">'
+  return '<div class="rowwrap">' + rowStar(key) + '<a class="row" href="#m-' + esc(m.id) + '">' + (TM_BADGE_POS === 'right' ? tmBadge(m).replace('class="tmcount"', 'class="tmcount tmright"') : '') + '<div class="nm">' + hl(m.name, q) + dutyBadge(m) + (TM_BADGE_POS === 'name' ? tmBadge(m) : '') + '</div><div class="sub">'
     + pty(m.party) + (m.district ? ' ' + hl(m.district, q) : '') + (roomOf(m.office) ? (m.district ? ' · ' : ' ') + (roomHit(m, tq) ? hl(roomOf(m.office), roomHit(m, tq)) : /\d/.test(q) ? hl(roomOf(m.office), q.replace(/[^\d호]/g, '')) : esc(roomOf(m.office))) : '') + '</div>' + (tq ? termsTag(m, tq) : '') + (q && !matchMember(m, q) ? ((h) => h ? areaTag(h, q) : '')(areaHits(m, q)) : '')
-    + (badges ? '<div class="badges">' + badges + '</div>' : '') + knowersLine(key) + memoLine(key) + '</a></div>';
+    + (q && !matchMember(m, q) && !areaHits(m, q) ? ((h) => h ? tmTag(h, q) : '')(tmHits(m, q)) : '')
+    + ((badges || (TM_BADGE_POS === 'badges' && tmCount(m))) ? '<div class="badges">' + badges + (TM_BADGE_POS === 'badges' ? tmBadge(m).replace('class="tmcount"', 'class="chip tmchip"').replace('📝 ', '📝 팀 메모 ') : '') + '</div>' : '') + knowersLine(key) + memoLine(key) + '</a></div>';
 }
 function staffRow(e, q) {
   return '<div class="rowwrap">' + rowStar(e.key) + '<a class="row" href="#m-' + esc(e.m.id) + '"><div class="staffrow"><span class="nm">' + hl(e.name, q) + '</span><span class="chip role ' + (ROLE_CLS[e.role] || '') + '">' + esc(rl(e.role)) + '</span>'
@@ -758,7 +875,7 @@ function renderHome() {
   if (!members.length) {
     html = '<div class="empty-state">아직 명단 데이터가 없습니다. 저장소의 <b>Actions</b> 탭에서 "명단 갱신 및 배포"를 한 번 실행하면 채워집니다.</div>';
   } else {
-    const ms = members.filter((m) => byParty(m) && (!only || isKnown('m:' + m.id) || knownStaffCount(m) > 0) && (!q || ((!tq || matchTerm(m, tq)) && (!tx || matchMember(m, tx) || !!areaHits(m, tx)))))
+    const ms = members.filter((m) => byParty(m) && (!only || isKnown('m:' + m.id) || knownStaffCount(m) > 0) && (!q || ((!tq || matchTerm(m, tq)) && (!tx || matchMember(m, tx) || !!areaHits(m, tx) || !!tmHits(m, tx)))))
       .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
     const st = tq ? [] : (q || only) ? staffIdx.filter((e) => byParty(e.m) && (!only || isKnown(e.key)) && (!tx || e.name.toLowerCase().indexOf(low) >= 0)) : [];
     const cap = 100, shown = st.slice(0, cap);
@@ -802,7 +919,7 @@ function renderMember(m, keep) {
     + (mine ? '<input class="memo" data-memo="' + esc(mk) + '" maxlength="200" placeholder="내 메모 (어디서 알게 됐는지, 연락 이력 등 · 나에게만 보임)" value="' + esc(myMemos[mk] || '') + '" aria-label="의원 메모">' : '') + '</div>'
     + teamKnow + '</div>' + memberPhoto(m)
     + '<dl class="facts"><div><dt>정당</dt><dd>' + (m.party ? pty(m.party) : '-') + '</dd></div>'
-    + districtFact(m) + termsFact(m) + fact('사무실', m.office) + fact('직책', m.role) + assemblyLink(m) + '</dl></div>' + districtPanel(m)
+    + districtFact(m) + termsFact(m) + fact('사무실', m.office) + fact('직책', m.role) + assemblyLink(m) + '</dl></div>' + districtPanel(m) + teamMemoSection(m)
     + '<section class="sec"><h4>소속 위원회 <span class="count">' + m.committees.length + '곳</span></h4>' + cm + '</section>'
     + sections
     + '<p class="hint">☆는 내가 아는 의원·보좌진 표시입니다. 이름을 누르면 그 이름으로 전체 의원실을 검색합니다. 이름만으로는 같은 사람인지 구분할 수 없습니다.</p></article>';
@@ -1286,7 +1403,8 @@ $('#authpanel').addEventListener('change', async (e) => {
 });
 $('#authpanel').addEventListener('click', async (e) => {
   if (e.target.closest('[data-closeauth]')) { authOpen = false; renderAuth(); return; }
-  if (e.target.id === 'exportCsv') { exportCsv(); return; }   // 링크 이동은 그대로, 패널만 닫는다
+  if (e.target.id === 'exportCsv') { exportCsv(); return; }
+  if (e.target.id === 'exportTm') { exportTeamMemos(); return; }   // 링크 이동은 그대로, 패널만 닫는다
   if (e.target.id === 'impGo') { runImport(); return; }
   if (e.target.id === 'impCancel') { importState = null; renderAuth(); return; }
   if (e.target.id === 'sendLink') {
@@ -1308,6 +1426,17 @@ $('#view').addEventListener('submit', (e) => {
   e.preventDefault(); savePhone(f.getAttribute('data-phone-form'), f.querySelector('input').value);
 });
 $('#view').addEventListener('click', (e) => {
+  const tmt = e.target.closest('[data-tm-toggle]');
+  if (tmt) { const c = tmt.getAttribute('data-tm-toggle'); if (tmOpen.has(c)) { tmOpen.delete(c); tmOpen.add('closed:' + c); if (tmEdit && tmEdit.code === c) tmEdit = null; } else { tmOpen.add(c); tmOpen.delete('closed:' + c); } render(true); return; }
+  const tmn = e.target.closest('[data-tm-new]');
+  if (tmn) { tmEdit = { code: tmn.getAttribute('data-tm-new'), id: 0 }; render(true); const a = $('#tmAgenda'); if (a) a.focus(); return; }
+  const tme = e.target.closest('[data-tm-edit]');
+  if (tme) { const id = +tme.getAttribute('data-tm-edit'); const r = [].concat(...Object.values(teamMemos)).find((x) => x.id === id); if (r) { tmEdit = { code: r.member_code, id }; render(true); } return; }
+  if (e.target.closest('[data-tm-cancel]')) { tmEdit = null; render(true); return; }
+  const tms = e.target.closest('[data-tm-save]');
+  if (tms) { tmSave(+tms.getAttribute('data-tm-save')); return; }
+  const tmd = e.target.closest('[data-tm-del]');
+  if (tmd) { tmDelete(+tmd.getAttribute('data-tm-del')); return; }
   const db = e.target.closest('[data-dist]');
   if (db) { const p = document.getElementById('distpanel'); if (p) { const open = p.hidden; p.hidden = !open; db.setAttribute('aria-expanded', open ? 'true' : 'false'); } return; }
   if (e.target.closest('[data-kseen]')) { if (changes.length) lsSet(kseenKey(), changes[0].date); render(true); return; }
