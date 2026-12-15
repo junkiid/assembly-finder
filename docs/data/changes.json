@@ -1,6 +1,46 @@
 {
  "entries": [
   {
+   "date": "2026-12-16",
+   "events": [
+    {
+     "code": "1WE5693J",
+     "name": "김태년",
+     "person": "박선윤",
+     "role": "비서",
+     "type": "staff_added"
+    },
+    {
+     "code": "GX22581L",
+     "name": "강민국",
+     "person": "김지호",
+     "role": "비서",
+     "type": "staff_added"
+    },
+    {
+     "code": "2S73768V",
+     "name": "이훈기",
+     "person": "이건희",
+     "role": "비서",
+     "type": "staff_removed"
+    },
+    {
+     "code": "E2B3753X",
+     "name": "박해철",
+     "person": "유진",
+     "role": "비서",
+     "type": "staff_removed"
+    },
+    {
+     "code": "GX22581L",
+     "name": "강민국",
+     "person": "장진솔",
+     "role": "비서",
+     "type": "staff_removed"
+    }
+   ]
+  },
+  {
    "date": "2026-12-15",
    "events": [
     {
