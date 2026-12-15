@@ -394,8 +394,8 @@ header h1.brand .ttl{font-family:'Hahmlet',var(--font-name);font-weight:800;font
 .tmh b{font-weight:600}
 .tmb{white-space:pre-wrap;margin-top:6px;font-size:14px;line-height:1.6}
 .tmm{margin-top:6px;font-size:12px;color:var(--muted)}
-.linkbtn{font:inherit;font-size:12px;background:none;border:0;padding:0 0 0 8px;color:var(--accent);cursor:pointer;text-decoration:underline}
-.linkbtn.danger{color:#b42318}
+.tmlink{font:inherit;font-size:12px;background:none;border:0;padding:0 0 0 8px;color:var(--accent);cursor:pointer;text-decoration:underline}
+.tmlink.danger{color:#b42318}
 .tmform{border:1px solid var(--accent);border-radius:10px;padding:10px;margin-top:8px;display:grid;gap:8px;background:color-mix(in srgb,var(--accent) 4%,transparent)}
 .tmrow{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px}
 .tmform input,.tmform textarea{font:inherit;font-size:15px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;width:100%;box-sizing:border-box;background:var(--surface);color:inherit}

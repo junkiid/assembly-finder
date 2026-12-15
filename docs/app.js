@@ -339,7 +339,7 @@ function teamMemoSection(m) {
       + (r.body ? '<div class="tmb">' + esc(r.body) + '</div>' : '')
       + '<div class="tmm">' + esc(whoName(r.created_by)) + ' 작성'
       + (edited ? ' · ' + esc(whoName(r.updated_by || r.created_by)) + ' 수정 ' + esc(dotDate(r.updated_at)) : '')
-      + (tmCanEdit(r) ? ' <button type="button" class="linkbtn" data-tm-edit="' + r.id + '">수정</button><button type="button" class="linkbtn danger" data-tm-del="' + r.id + '">삭제</button>' : '')
+      + (tmCanEdit(r) ? ' <button type="button" class="tmlink" data-tm-edit="' + r.id + '">수정</button><button type="button" class="tmlink danger" data-tm-del="' + r.id + '">삭제</button>' : '')
       + '</div></div>';
   }).join('');
   return '<section class="sec tmemo"><h4>' + toggle
