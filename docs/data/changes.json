@@ -1,6 +1,39 @@
 {
  "entries": [
   {
+   "date": "2026-12-17",
+   "events": [
+    {
+     "code": "0R68099X",
+     "name": "이수진",
+     "person": "김양훈",
+     "role": "비서관",
+     "type": "staff_added"
+    },
+    {
+     "code": "1SR94244",
+     "name": "김소희",
+     "person": "고가연",
+     "role": "비서",
+     "type": "staff_added"
+    },
+    {
+     "code": "0R68099X",
+     "name": "이수진",
+     "person": "임성호",
+     "role": "비서관",
+     "type": "staff_removed"
+    },
+    {
+     "code": "BCQ55105",
+     "name": "한준호",
+     "person": "도승범",
+     "role": "비서",
+     "type": "staff_removed"
+    }
+   ]
+  },
+  {
    "date": "2026-12-16",
    "events": [
     {
