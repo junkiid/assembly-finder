@@ -1502,3 +1502,36 @@ window.addEventListener('hashchange', () => render());
   document.addEventListener('visibilitychange', pollTeam);
 })();
 })();
+
+/* ---------- 새 버전 알림 ----------
+   홈 화면에 추가한 앱은 새로고침 버튼이 없고 예전 화면을 오래 들고 있다.
+   화면으로 돌아올 때와 10분마다 index.html 의 app.js?v= 값을 확인해서, 지금 돌고 있는 버전과 다르면 안내 띠를 띄운다. */
+(function () {
+  const cur = (() => { try { return new URL(document.currentScript.src).searchParams.get('v') || ''; } catch (e) { return ''; } })();
+  if (!cur) return;
+  // 새로고침용으로 붙인 ?r= 는 주소창에서 지운다
+  if (/[?&]r=\d+/.test(location.search)) { try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { /* 무시 */ } }
+  let shown = false, last = 0;
+  async function check() {
+    if (shown || document.visibilityState !== 'visible' || Date.now() - last < 60000) return;
+    last = Date.now();
+    try {
+      const r = await fetch('index.html?_=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) return;
+      const m = (await r.text()).match(/app\.js\?v=([\w.-]+)/);
+      if (m && m[1] !== cur) show();
+    } catch (e) { /* 오프라인 등: 다음에 다시 */ }
+  }
+  function show() {
+    shown = true;
+    const bar = document.createElement('div');
+    bar.className = 'updbar'; bar.setAttribute('role', 'status');
+    bar.innerHTML = '<span>새 버전이 나왔어요</span><button type="button" class="btn primary" id="updGo">새로고침</button><button type="button" class="updx" id="updX" aria-label="닫기">×</button>';
+    document.body.appendChild(bar);
+    bar.querySelector('#updGo').addEventListener('click', () => { location.replace(location.pathname + '?r=' + Date.now() + location.hash); });
+    bar.querySelector('#updX').addEventListener('click', () => { bar.remove(); });
+  }
+  document.addEventListener('visibilitychange', check);
+  setInterval(check, 600000);
+  setTimeout(check, 5000);
+})();
