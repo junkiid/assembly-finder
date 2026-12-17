@@ -1,6 +1,32 @@
 {
  "entries": [
   {
+   "date": "2026-12-18",
+   "events": [
+    {
+     "from": {
+      "code": "CK143054",
+      "name": "양부남",
+      "role": "비서"
+     },
+     "person": "김준엽",
+     "to": {
+      "code": "E2B3753X",
+      "name": "박해철",
+      "role": "비서"
+     },
+     "type": "staff_moved"
+    },
+    {
+     "code": "SKP6181Y",
+     "name": "김남준",
+     "person": "이나연",
+     "role": "비서",
+     "type": "staff_added"
+    }
+   ]
+  },
+  {
    "date": "2026-12-17",
    "events": [
     {
