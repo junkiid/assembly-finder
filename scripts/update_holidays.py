@@ -19,6 +19,7 @@ holidays.json 형식
 """
 import json
 import os
+import re
 import sys
 import urllib.parse
 import urllib.request
@@ -31,6 +32,7 @@ KST = timezone(timedelta(hours=9))
 # API 이름 → 달력에 보일 이름
 RENAME = {'1월1일': '신정', '기독탄신일': '성탄절', '근로자의 날': '노동절', '대체휴무일': '대체공휴일', '대체휴일': '대체공휴일'}
 SUB = '대체공휴일'
+SUB_RE = re.compile(r'^대체(?:공휴일|휴일|휴무일)\s*\((.+)\)$')
 
 
 def log(*a):
@@ -75,7 +77,11 @@ def to_rows(items):
         k = '%s-%s-%s' % (d[:4], d[4:6], d[6:])
         name = str(it.get('dateName', '')).strip()
         name = RENAME.get(name, name)
-        if k in days and days[k] != SUB:   # 같은 날 두 휴일이면 이름을 합친다
+        m = SUB_RE.match(name)   # API는 '대체공휴일(설날)'처럼 원래 휴일을 괄호에 넣어 준다
+        if m:
+            orig = m.group(1).strip()
+            name = SUB + '\t' + RENAME.get(orig, orig)
+        if k in days and not days[k].startswith(SUB):   # 같은 날 두 휴일이면 이름을 합친다
             if name not in days[k].split(' · '):
                 days[k] = days[k] + ' · ' + name
         else:
@@ -84,7 +90,9 @@ def to_rows(items):
     keys = sorted(days)
     for i, k in enumerate(keys):
         name = days[k]
-        if name == SUB:
+        if name.startswith(SUB + '\t'):
+            rows.append([k, SUB, name.split('\t', 1)[1]])
+        elif name == SUB:
             # 대체공휴일의 원래 휴일: 바로 앞(7일 안)의 대체공휴일이 아닌 휴일
             orig = ''
             kd = date.fromisoformat(k)
@@ -92,7 +100,7 @@ def to_rows(items):
                 pd = date.fromisoformat(keys[j])
                 if (kd - pd).days > 7:
                     break
-                if days[keys[j]] != SUB:
+                if not days[keys[j]].startswith(SUB):
                     orig = days[keys[j]].split(' · ')[0]
                     break
             rows.append([k, SUB, orig] if orig else [k, SUB])

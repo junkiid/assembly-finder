@@ -30,6 +30,12 @@ class T(unittest.TestCase):
         self.assertIn(['2027-12-25', '성탄절'], rows)
         self.assertIn(['2027-09-15', '추석'], rows)
 
+    def test_api_paren_format(self):
+        api = [('20270207', '설날'), ('20270209', '대체공휴일(설날)'), ('20271225', '기독탄신일'), ('20271227', '대체공휴일(기독탄신일)')]
+        rows = uh.to_rows(items(api))
+        self.assertEqual(rows[1], ['2027-02-09', '대체공휴일', '설날'])
+        self.assertEqual(rows[3], ['2027-12-27', '대체공휴일', '성탄절'])
+
     def test_skip_non_holiday_and_temp(self):
         rows = uh.to_rows(items([('20270601', '임시공휴일')], [{'locdate': 20270102, 'dateName': '기념일', 'isHoliday': 'N'}]))
         self.assertEqual(rows, [['2027-06-01', '임시공휴일']])
