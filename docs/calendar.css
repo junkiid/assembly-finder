@@ -326,3 +326,12 @@ tr.cr td .ab{width:32px;height:32px;margin:-6px -6px -6px 4px;vertical-align:mid
 .hf .go{grid-column:1/-1}
 .lv>.pn{display:flex;flex-direction:column;gap:16px}
 @media(max-width:959px){.lv>.pn{display:contents}.lv .hadd{order:-1}}
+
+/* 국회 외부 사람 */
+.res .xadd{border-top:1px dashed var(--line);border-radius:0 0 8px 8px}
+.res .xadd span{color:var(--accent);font-weight:500}
+.xl{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.xr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center}
+.xr b{font-size:14px;font-weight:600;color:var(--ink);white-space:nowrap}
+.xr input{min-height:40px;font-size:15px}
+.nc.ext{border-style:dashed}

@@ -13,6 +13,8 @@ const ROLES = ['보좌관', '비서관', '비서'];
 const ROLE_LABEL = { '비서관': '선임비서관', '비서': '비서관' };   // 앱과 같은 직책 표기
 const rl = (r) => ROLE_LABEL[r] || r;
 const PARTY = { '더불어민주당': ['pty-dp', 'var(--dp-bg)'], '국민의힘': ['pty-ppp', 'var(--ppp-bg)'], '조국혁신당': ['pty-rk', 'var(--rk-bg)'], '개혁신당': ['pty-rf', 'var(--rf-bg)'] };
+const EXT = '_ext';   // 국회 외부 사람 묶음 (offices 안에 c:'_ext' 로 저장, 사람 키는 'x:이름|소속')
+const xKey = (n, r) => 'x:' + n + (r ? '|' + r : '');
 const pty = (p) => (p ? '<span class="pty ' + ((PARTY[p] || [''])[0]) + '">' + esc(p) + '</span>' : '');
 const WD = '일월화수목금토';
 
@@ -99,7 +101,7 @@ function month() {
     const cls = ['c', w === 0 && 'sun', w === 6 && 'sat', h && 'hol', k === tk && 'today', S.sel === k && 'sel'].filter(Boolean).join(' ');
     const chips = S.printing
       ? es.map((e) => '<span class="ch pr" style="--k:' + dotC(e) + '"><i></i><b>' + (e.meet_time ? '<em>' + esc(e.meet_time) + '</em> ' : '') + esc(e.title)
-        + ((e.offices || []).length ? ' <small>· ' + esc(e.offices.map((o) => o.n).join(', ')) + '</small>' : '') + (mode === 'team' && !mine(e) ? ' <small>(' + esc(whoName(e.user_id)) + ')</small>' : '') + '</b></span>').join('')
+        + ((e.offices || []).length ? ' <small>· ' + esc(e.offices.map((o) => (o.c === EXT ? (o.met || []).map((p) => p.n).join(', ') : o.n)).join(', ')) + '</small>' : '') + (mode === 'team' && !mine(e) ? ' <small>(' + esc(whoName(e.user_id)) + ')</small>' : '') + '</b></span>').join('')
       : es.slice(0, 2).map((e) => '<span class="ch' + (mine(e) ? '' : ' o') + '" style="--k:' + dotC(e) + '"><i></i><b>' + esc(e.title) + '</b></span>').join('')
         + (es.length > 2 ? '<span class="more">+' + (es.length - 2) + '</span>' : '');
     cells += '<button class="' + cls + '" data-d="' + k + '" aria-label="' + lbl(k) + (h ? ' ' + esc(h[1]) : '') + (es.length ? ' 일정 ' + es.length + '건' : '') + '"><span class="n">' + d + '</span>'
@@ -119,6 +121,7 @@ function evItem(e) {
   const own = mine(e);
   const offs = (e.offices || []).map((o) => {
     const mm = RM[o.c];
+    if (o.c === EXT) return '<div class="mo"><div class="mn"><b>국회 외부</b></div>' + ((o.met || []).length ? '<div class="met">' + o.met.map((p) => '<span>' + esc(p.n) + (p.r ? ' <i>' + esc(p.r) + '</i>' : '') + '</span>').join('') + '</div>' : '') + '</div>';
     return '<div class="mo"><div class="mn"><a href="./#m-' + esc(o.c) + '">' + esc(o.n) + ' 의원실</a>' + pty(partyOf(o.c)) + (mm ? '<small>' + esc(mm.district) + '</small>' : '') + '</div>'
       + (o.met && o.met.length ? '<div class="met">' + o.met.map((p) => '<span>' + esc(p.n) + ' <i>' + esc(p.r) + '</i></span>').join('') + '</div>' : '') + '</div>';
   }).join('');
@@ -157,7 +160,7 @@ function timePick(t) {
 /* 의원실 찾기 · 만난 사람 체크 */
 function search(q) {
   q = q.trim(); if (!q) return '';
-  if (!members.length) return '<li class="no">명단 불러오는 중…</li>';
+  if (!members.length) return '<li class="no">명단 불러오는 중…</li><li><button type="button" class="xadd" data-ext="' + esc(q) + '"><span>“' + esc(q) + '” 국회 외부 사람으로 추가</span></button></li>';
   const hits = [];
   for (const m of members) {
     let why = '';
@@ -166,9 +169,13 @@ function search(q) {
     if (why) hits.push('<li><button type="button" data-pick="' + esc(m.id) + '"><span>' + esc(m.name) + ' 의원실' + pty(m.party) + '</span><small>' + esc(why) + '</small></button></li>');
     if (hits.length >= 8) break;
   }
-  return hits.join('') || '<li class="no">찾는 이름이 없어요.</li>';
+  return (hits.join('') || '<li class="no">국회 명단에서 찾는 이름이 없어요.</li>')
+    + '<li><button type="button" class="xadd" data-ext="' + esc(q) + '"><span>“' + esc(q) + '” 국회 외부 사람으로 추가</span><small>기업·기관·언론 등 국회 밖에서 만난 사람</small></button></li>';
 }
 function ofcBox(o) {
+  if (o.c === EXT) return '<div class="ofc"><h5><span>국회 외부<small>이름 옆 칸에 소속을 적어 두면 같은 이름끼리 구분돼요</small></span></h5><div class="xl">'
+    + o.met.map((p, i) => '<div class="xr"><b>' + esc(p.n) + '</b><input data-xorg="' + i + '" maxlength="40" placeholder="소속 (예: 삼성전자 대관팀)" value="' + esc(p.r || '') + '" aria-label="' + esc(p.n) + ' 소속">'
+      + '<button type="button" class="ab" data-xrm="' + i + '" aria-label="' + esc(p.n) + ' 빼기">×</button></div>').join('') + '</div></div>';
   const m = RM[o.c], has = (k) => o.met.some((x) => x.k === k);
   const pill = (k, n, r) => '<label><input type="checkbox" data-o="' + esc(o.c) + '" data-p="' + esc(k) + '" data-n="' + esc(n) + '" data-r="' + esc(r) + '"' + (has(k) ? ' checked' : '') + '>' + esc(n) + '</label>';
   const body = m ? '<div class="pp">' + pill('m:' + m.id, m.name, '의원')
@@ -195,7 +202,7 @@ function week() {
       const own = mine(e);
       return '<button type="button" class="we' + (own ? '' : ' o') + (S.edit === e.id ? ' on' : '') + '" style="--k:' + dotC(e) + '" ' + (own ? 'data-edit="' + e.id + '"' : 'data-d="' + k + '"') + '>'
         + '<span class="wt">' + esc(e.meet_time || '종일') + (mode === 'team' ? ' · ' + esc(whoName(e.user_id)) : '') + '</span><b>' + esc(e.title) + '</b>'
-        + (e.offices || []).map((o) => '<span class="wo">' + esc(o.n) + ' 의원실' + pty(partyOf(o.c)) + '</span>'
+        + (e.offices || []).map((o) => '<span class="wo">' + (o.c === EXT ? '국회 외부' : esc(o.n) + ' 의원실' + pty(partyOf(o.c))) + '</span>'
           + (o.met && o.met.length ? '<span class="wp">' + o.met.map((p) => esc(p.n)).join(', ') + '</span>' : '')).join('')
         + (e.place ? '<span class="wp">' + esc(e.place) + '</span>' : '') + '</button>';
     }).join('');
@@ -287,13 +294,13 @@ function netAgg() {
 }
 function netCards() {
   const q = (S.nq || '').trim(), all = netAgg();
-  if (!all.length) return '<p class="empty">아직 기록이 없어요. 월간 화면에서 날짜를 누르고 의원실을 골라 만난 사람을 체크해 보세요.</p>';
-  const list = all.filter((x) => !q || x.n.includes(q) || partyOf(x.c).includes(q) || Object.values(x.P).some((p) => p.n.includes(q)));
+  if (!all.length) return '<p class="empty">아직 기록이 없어요. 월간 화면에서 날짜를 누르고 의원실을 골라 만난 사람을 체크하거나, 국회 밖 사람은 이름을 적어 추가해 보세요.</p>';
+  const list = all.filter((x) => !q || x.n.includes(q) || partyOf(x.c).includes(q) || Object.values(x.P).some((p) => p.n.includes(q) || (p.r || '').includes(q)));
   if (!list.length) return '<p class="empty">찾는 이름이 없어요.</p>';
   const ds = (arr) => arr.map((d) => '<button type="button" class="lk" data-jump="' + d + '">' + md(d) + '</button>').join(', ');
   return list.map((x) => {
     const m = RM[x.c], ps = Object.values(x.P).sort((a, b) => b.dates.length - a.dates.length);
-    return '<article class="nc"><h3><a href="./#m-' + esc(x.c) + '">' + esc(x.n) + ' 의원실</a>' + pty(partyOf(x.c)) + (m ? '<small>' + esc(m.district) + '</small>' : '') + '</h3>'
+    return '<article class="nc' + (x.c === EXT ? ' ext' : '') + '"><h3>' + (x.c === EXT ? '국회 외부 <small>기업·기관·언론 등</small>' : '<a href="./#m-' + esc(x.c) + '">' + esc(x.n) + ' 의원실</a>') + pty(partyOf(x.c)) + (m ? '<small>' + esc(m.district) + '</small>' : '') + '</h3>'
       + '<p class="cnt"><b>' + x.dates.length + '회</b> 만남 · 최근 ' + ds([x.last]) + '</p>'
       + (ps.length ? '<ul class="nl">' + ps.map((p) => '<li>' + esc(p.n) + ' <small>' + esc(p.r) + '</small><span class="x">' + p.dates.length + '회 · ' + ds(p.dates) + '</span></li>').join('') + '</ul>' : '<p class="empty" style="margin:0">체크한 사람이 없어요.</p>')
       + '</article>';
@@ -301,7 +308,7 @@ function netCards() {
 }
 function people() {
   const a = netAgg(), pc = a.reduce((s, x) => s + Object.keys(x.P).length, 0);
-  return '<div class="nhd"><input id="nq" placeholder="의원실, 사람, 정당으로 찾기" value="' + esc(S.nq || '') + '"><p>' + (mode === 'team' ? '팀 전체' : '내 기록') + ' · 의원실 ' + a.length + '곳 · 사람 ' + pc + '명</p></div><div class="nv" id="nlist">' + netCards() + '</div>';
+  return '<div class="nhd"><input id="nq" placeholder="의원실, 사람, 정당으로 찾기" value="' + esc(S.nq || '') + '"><p>' + (mode === 'team' ? '팀 전체' : '내 기록') + ' · 의원실 ' + a.filter((x) => x.c !== EXT).length + '곳 · 사람 ' + pc + '명</p></div><div class="nv" id="nlist">' + netCards() + '</div>';
 }
 
 /* ---------- 그리기 ---------- */
@@ -334,7 +341,7 @@ async function loadAll() {
   if (ev.error) { tableOk = !missing(ev.error); setStatus(tableOk ? '일정을 불러오지 못했습니다: ' + ev.error.message : '일정표 표가 아직 없습니다. 관리자가 supabase/meetings.sql 을 실행해야 합니다.', true); return false; }
   tableOk = true; EV = ev.data || []; return true;
 }
-const clean = (offs) => (offs || []).map((o) => ({ c: o.c, n: o.n, met: (o.met || []).map((p) => ({ k: p.k, n: p.n, r: p.r })) }));
+const clean = (offs) => (offs || []).filter((o) => o.c !== EXT || (o.met || []).length).map((o) => ({ c: o.c, n: o.n, met: (o.met || []).map((p) => ({ k: o.c === EXT ? xKey(p.n, (p.r || '').trim()) : p.k, n: p.n, r: o.c === EXT ? (p.r || '').trim() : p.r })) }));
 async function saveForm() {
   syncDraft();
   const d = S.draft, title = (d.title || '').trim();
@@ -374,7 +381,7 @@ $('#printBtn').addEventListener('click', doPrint);
 window.addEventListener('hashchange', render);
 window.addEventListener('popstate', render);
 app.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-print],[data-hdel],[data-d],[data-wstep],[data-step],[data-today],[data-ystep],[data-go],[data-del],[data-edit],[data-cancel],[data-pick],[data-rmo],[data-jump]');
+  const t = e.target.closest('[data-print],[data-hdel],[data-d],[data-wstep],[data-step],[data-today],[data-ystep],[data-go],[data-del],[data-edit],[data-cancel],[data-pick],[data-ext],[data-xrm],[data-rmo],[data-jump]');
   if (!t) return;
   const ds = t.dataset;
   if (ds.print) { doPrint(); return; }
@@ -393,6 +400,17 @@ app.addEventListener('click', (e) => {
     render(); const f = $('#f-title'); if (f) { f.focus(); f.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
   }
   else if (ds.cancel) { S.edit = null; S.draft = {}; render(); }
+  else if (ds.ext) {
+    syncDraft(); const n = ds.ext.trim().slice(0, 40); if (!n) return;
+    const offs = S.draft.offs = S.draft.offs || []; let g = offs.find((o) => o.c === EXT);
+    if (!g) { g = { c: EXT, n: '국회 외부', met: [] }; offs.push(g); }
+    if (!g.met.some((p) => p.n === n && !p.r)) g.met.push({ k: xKey(n, ''), n, r: '' });
+    render(); const inp = app.querySelectorAll('[data-xorg]'); if (inp.length) inp[inp.length - 1].focus();
+  }
+  else if (ds.xrm !== undefined) {
+    syncDraft(); const g = (S.draft.offs || []).find((o) => o.c === EXT); if (!g) return;
+    g.met.splice(Number(ds.xrm), 1); if (!g.met.length) S.draft.offs = S.draft.offs.filter((o) => o !== g); render();
+  }
   else if (ds.pick) {
     syncDraft(); const m = RM[ds.pick]; S.draft.offs = S.draft.offs || [];
     if (m && !S.draft.offs.some((o) => o.c === m.id)) S.draft.offs.push({ c: m.id, n: m.name, met: [] });
@@ -406,6 +424,7 @@ app.addEventListener('input', (e) => {
   if (t.id === 'nq') { S.nq = t.value; const l = $('#nlist'); if (l) l.innerHTML = netCards(); return; }
   if (t.id === 'h-date') { S.hdate = t.value; return; }
   if (t.id === 'h-name') { S.hname = t.value; return; }
+  if (t.dataset.xorg !== undefined) { const g = (S.draft.offs || []).find((o) => o.c === EXT); if (g && g.met[t.dataset.xorg]) g.met[t.dataset.xorg].r = t.value; return; }
   if (t.id === 'f-q') { $('#res').innerHTML = search(t.value); return; }
   if (t.closest('#f') && t.type !== 'checkbox') syncDraft();
 });
