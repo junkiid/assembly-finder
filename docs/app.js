@@ -624,6 +624,7 @@ async function onSession(session) {
 }
 function renderAuth() {
   const btn = $('#authBtn'), panel = $('#authpanel');
+  $('#calBtn').hidden = !(sb && me);   // 일정표는 로그인한 팀원만
   if (!sb) { btn.hidden = true; panel.hidden = true; $('#mTeam').title = '팀 기능이 아직 설정되지 않았습니다 (docs/config.js)'; return; }
   btn.hidden = false;
   btn.innerHTML = me ? (esc(profiles[me.uid] || me.email || '내 계정') + (adminMode() ? '<span class="admtag"> · 관리자</span>' : '') + ' ▾') : '로그인';   // 휴대폰에서는 '· 관리자'를 숨겨 이름이 잘리지 않게

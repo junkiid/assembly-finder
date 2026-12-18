@@ -1,0 +1,347 @@
+/* 네트워크 일정표: 앱과 같은 로그인(Supabase)과 같은 명단(data/members.json)을 쓴다.
+   일정은 public.meetings 표(supabase/meetings.sql)에 저장된다.
+   개인 모드는 내 일정만, 팀 모드는 팀원 일정까지 보여 준다. 고치고 지우는 건 쓴 사람만. */
+(function () {
+'use strict';
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const CFG = window.APP_CONFIG || {};
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* 저장 불가 환경 */ } };
+const idOf = (code) => String(code || '').replace(/[^A-Za-z0-9]/g, '');
+const ROLES = ['보좌관', '비서관', '비서'];
+const ROLE_LABEL = { '비서관': '선임비서관', '비서': '비서관' };   // 앱과 같은 직책 표기
+const rl = (r) => ROLE_LABEL[r] || r;
+const PARTY = { '더불어민주당': ['pty-dp', 'var(--dp-bg)'], '국민의힘': ['pty-ppp', 'var(--ppp-bg)'], '조국혁신당': ['pty-rk', 'var(--rk-bg)'], '개혁신당': ['pty-rf', 'var(--rf-bg)'] };
+const pty = (p) => (p ? '<span class="pty ' + ((PARTY[p] || [''])[0]) + '">' + esc(p) + '</span>' : '');
+const WD = '일월화수목금토';
+
+/* ---------- 공휴일 (우주항공청 2027년 월력요항) ---------- */
+const HOL_LIST = [
+  ['2026-12-25', '성탄절'],
+  ['2027-01-01', '신정'], ['2027-02-06', '설날 연휴'], ['2027-02-07', '설날'], ['2027-02-08', '설날 연휴'], ['2027-02-09', '대체공휴일', '설날'],
+  ['2027-03-01', '삼일절'], ['2027-05-01', '노동절'], ['2027-05-03', '대체공휴일', '노동절'], ['2027-05-05', '어린이날'], ['2027-05-13', '부처님오신날'],
+  ['2027-06-06', '현충일'], ['2027-07-17', '제헌절'], ['2027-07-19', '대체공휴일', '제헌절'], ['2027-08-15', '광복절'], ['2027-08-16', '대체공휴일', '광복절'],
+  ['2027-09-14', '추석 연휴'], ['2027-09-15', '추석'], ['2027-09-16', '추석 연휴'], ['2027-10-03', '개천절'], ['2027-10-04', '대체공휴일', '개천절'],
+  ['2027-10-09', '한글날'], ['2027-10-11', '대체공휴일', '한글날'], ['2027-12-25', '성탄절'], ['2027-12-27', '대체공휴일', '성탄절'],
+];
+const HOL = {}; HOL_LIST.forEach((h) => { HOL[h[0]] = h; });
+const holName = (h) => (h[2] ? h[2] + ' 대체공휴일' : h[1]);
+const holShort = (h) => (h[2] ? '대체(' + h[2] + ')' : h[1]);
+
+/* ---------- 날짜 ---------- */
+const pad = (n) => String(n).padStart(2, '0');
+const ymd = (y, m, d) => y + '-' + pad(m) + '-' + pad(d);
+const parts = (k) => k.split('-').map(Number);
+const wk = (k) => { const [y, m, d] = parts(k); return new Date(y, m - 1, d).getDay(); };
+const dim = (y, m) => new Date(y, m, 0).getDate();
+const lbl = (k) => { const [, m, d] = parts(k); return m + '월 ' + d + '일 (' + WD[wk(k)] + ')'; };
+const md = (k) => { const [, m, d] = parts(k); return m + '.' + d; };
+const todayK = () => { const t = new Date(); return ymd(t.getFullYear(), t.getMonth() + 1, t.getDate()); };
+
+/* ---------- 상태 ---------- */
+let sb = null, me = null, profiles = {}, EV = [], tableOk = true, busy = false;
+let RM = {}, members = [];
+let mode = lsGet('af-mode') === 'team' ? 'team' : 'personal';
+const t0 = todayK(), [ty, tm] = parts(t0);
+const VIEWS = ['month', 'year', 'holidays', 'people'];
+const S = { view: 'month', y: ty, m: tm, sel: t0, draft: {}, edit: null, nq: '' };
+let lastDel = null, toastTimer = 0;
+const app = $('#app');
+
+const visible = () => (mode === 'team' ? EV : EV.filter((e) => e.user_id === me.uid));
+const evOn = (k) => visible().filter((e) => e.meet_date === k).sort((a, b) => (a.meet_time || '99').localeCompare(b.meet_time || '99'));
+const mine = (e) => !!me && e.user_id === me.uid;
+const whoName = (uid) => (me && uid === me.uid ? '나' : profiles[uid] || '팀원');
+const partyOf = (c) => (RM[c] ? RM[c].party : '');
+const dotC = (e) => { const o = (e.offices || [])[0], p = o && PARTY[partyOf(o.c)]; return p ? p[1] : 'var(--ink)'; };
+function setStatus(t, err) { const s = $('#status'); s.textContent = t || ''; s.className = 'status' + (err ? ' err' : ''); }
+
+/* ---------- 월간 ---------- */
+function month() {
+  const { y, m } = S, f = new Date(y, m - 1, 1).getDay(), n = dim(y, m), tk = todayK();
+  let cells = '';
+  for (let i = 0; i < f; i++) cells += '<div class="c x"></div>';
+  for (let d = 1; d <= n; d++) {
+    const k = ymd(y, m, d), h = HOL[k], w = wk(k), es = evOn(k);
+    const cls = ['c', w === 0 && 'sun', w === 6 && 'sat', h && 'hol', k === tk && 'today', S.sel === k && 'sel'].filter(Boolean).join(' ');
+    const chips = es.slice(0, 2).map((e) => '<span class="ch' + (mine(e) ? '' : ' o') + '" style="--k:' + dotC(e) + '"><i></i><b>' + esc(e.title) + '</b></span>').join('')
+      + (es.length > 2 ? '<span class="more">+' + (es.length - 2) + '</span>' : '');
+    cells += '<button class="' + cls + '" data-d="' + k + '" aria-label="' + lbl(k) + (h ? ' ' + esc(h[1]) : '') + (es.length ? ' 일정 ' + es.length + '건' : '') + '"><span class="n">' + d + '</span>'
+      + (h ? '<span class="hn">' + esc(holShort(h)) + '</span>' : '') + '<span class="ev">' + chips + '</span></button>';
+  }
+  for (let i = 0; i < (7 - (f + n) % 7) % 7; i++) cells += '<div class="c x"></div>';
+  const mh = HOL_LIST.filter((h) => h[0].slice(0, 7) === y + '-' + pad(m));
+  return '<div class="mv"><section class="cal">'
+    + '<div class="nav"><button class="ib" data-step="-1" aria-label="이전 달">‹</button><h2>' + m + '월<small>' + y + '</small></h2>'
+    + (S.y === ty && S.m === tm ? '' : '<button class="tb" data-today="1">오늘</button>') + '<button class="ib" data-step="1" aria-label="다음 달">›</button></div>'
+    + '<div class="wd">' + [...WD].map((w) => '<span>' + w + '</span>').join('') + '</div><div class="gr">' + cells + '</div></section>'
+    + '<aside class="pn">' + day() + '<div class="box"><h4>' + m + '월 공휴일</h4>'
+    + (mh.length ? '<ul class="hl">' + mh.map((h) => '<li><span class="d">' + md(h[0]) + ' ' + WD[wk(h[0])] + '</span>' + esc(holName(h)) + '</li>').join('') + '</ul>' : '<p class="empty" style="margin:0">' + (y === 2027 || (y === 2026 && m === 12) ? '이번 달은 공휴일이 없어요.' : '이 달의 공휴일 정보는 아직 넣지 않았어요.') + '</p>')
+    + '</div></aside></div>';
+}
+function evItem(e) {
+  const own = mine(e);
+  const offs = (e.offices || []).map((o) => {
+    const mm = RM[o.c];
+    return '<div class="mo"><div class="mn"><a href="./#m-' + esc(o.c) + '">' + esc(o.n) + ' 의원실</a>' + pty(partyOf(o.c)) + (mm ? '<small>' + esc(mm.district) + '</small>' : '') + '</div>'
+      + (o.met && o.met.length ? '<div class="met">' + o.met.map((p) => '<span>' + esc(p.n) + ' <i>' + esc(p.r) + '</i></span>').join('') + '</div>' : '') + '</div>';
+  }).join('');
+  return '<li class="' + (S.edit === e.id ? 'on' : '') + '"><span class="t">' + esc(e.meet_time || '종일') + '</span><span class="dot" style="--k:' + dotC(e) + ';margin-top:8px"></span>'
+    + '<div class="bd"><button type="button" class="b" ' + (own ? 'data-edit="' + e.id + '" aria-label="' + esc(e.title) + ' 고치기"' : 'disabled') + '><div>' + esc(e.title) + (mode === 'team' ? '<span class="by">' + esc(whoName(e.user_id)) + '</span>' : '') + '</div>'
+    + (e.place ? '<small>' + esc(e.place) + '</small>' : '') + '</button>' + offs + '</div>'
+    + (own ? '<span class="acts"><button type="button" class="ab" data-edit="' + e.id + '" aria-label="고치기">✎</button><button type="button" class="ab" data-del="' + e.id + '" aria-label="지우기">×</button></span>' : '') + '</li>';
+}
+function day() {
+  const k = S.sel, h = HOL[k], es = evOn(k), dr = S.draft || {}, ed = S.edit && EV.find((x) => x.id === S.edit);
+  const list = es.map(evItem).join('');
+  return '<div class="box"><h3>' + lbl(k) + '</h3>' + (h ? '<span class="badge">' + esc(holName(h)) + '</span>' : '')
+    + (es.length ? '<ul class="el">' + list + '</ul>' : '<p class="empty">' + (mode === 'team' ? '이날 팀 일정이 없어요.' : '이날 내 일정이 없어요.') + '</p>')
+    + (tableOk ? '<form id="f">' + (ed ? '<p class="edh w">일정 고치는 중</p>' : '')
+      + '<label class="w">일정<input id="f-title" required maxlength="200" placeholder="예: 오찬 미팅" value="' + esc(dr.title || '') + '"></label>'
+      + (ed ? '<label>날짜<input id="f-date" type="date" value="' + esc(dr.date || k) + '"></label>' : '')
+      + '<label class="' + (ed ? '' : 'w') + '">시간<input id="f-time" type="time" value="' + esc(dr.time || '') + '"></label>'
+      + '<div class="pk">의원실 · 사람<input id="f-q" autocomplete="off" placeholder="' + (members.length ? '의원·보좌진 이름, 지역, 정당으로 찾기' : '명단 불러오는 중…') + '"><ul class="res" id="res"></ul></div>'
+      + (dr.offs || []).map(ofcBox).join('')
+      + '<label class="w">장소 · 메모<input id="f-place" maxlength="200" placeholder="예: 여의도 ○○식당" value="' + esc(dr.place || '') + '"></label>'
+      + (ed ? '<button class="go"' + (busy ? ' disabled' : '') + '>고친 내용 저장</button><button type="button" class="cx" data-cancel="1">취소</button>'
+        : '<button class="go"' + (busy ? ' disabled' : '') + '>' + lbl(k).split(' (')[0] + '에 추가</button>')
+      + '</form>' : '')
+    + '</div>';
+}
+
+/* 의원실 찾기 · 만난 사람 체크 */
+function search(q) {
+  q = q.trim(); if (!q) return '';
+  if (!members.length) return '<li class="no">명단 불러오는 중…</li>';
+  const hits = [];
+  for (const m of members) {
+    let why = '';
+    if (m.name.includes(q) || (m.district || '').includes(q) || (m.party || '').includes(q)) why = (m.district || '') + (m.office ? ' · ' + m.office : '');
+    else for (const r of ROLES) { const f = m.staff[r].find((n) => n.includes(q)); if (f) { why = f + ' ' + rl(r) + ' · ' + (m.district || ''); break; } }
+    if (why) hits.push('<li><button type="button" data-pick="' + esc(m.id) + '"><span>' + esc(m.name) + ' 의원실' + pty(m.party) + '</span><small>' + esc(why) + '</small></button></li>');
+    if (hits.length >= 8) break;
+  }
+  return hits.join('') || '<li class="no">찾는 이름이 없어요.</li>';
+}
+function ofcBox(o) {
+  const m = RM[o.c], has = (k) => o.met.some((x) => x.k === k);
+  const pill = (k, n, r) => '<label><input type="checkbox" data-o="' + esc(o.c) + '" data-p="' + esc(k) + '" data-n="' + esc(n) + '" data-r="' + esc(r) + '"' + (has(k) ? ' checked' : '') + '>' + esc(n) + '</label>';
+  const body = m ? '<div class="pp">' + pill('m:' + m.id, m.name, '의원')
+    + ROLES.map((r) => (m.staff[r].length ? '<span class="g">' + rl(r) + '</span>' + m.staff[r].map((n) => pill('s:' + m.id + ':' + n, n, rl(r))).join('') : '')).join('') + '</div>'
+    : '<p class="empty" style="margin:6px 0 0">지금 명단에 없는 의원실입니다. 체크했던 사람은 그대로 저장됩니다.</p>';
+  return '<div class="ofc"><h5><span>' + esc(o.n) + ' 의원실' + (m ? pty(m.party) + '<small>' + esc(m.district) + ' · ' + esc(m.office) + '</small>' : '') + '</span>'
+    + '<button type="button" class="ab" data-rmo="' + esc(o.c) + '" aria-label="이 의원실 빼기">×</button></h5>' + body + '</div>';
+}
+function syncDraft() {
+  const g = (id) => { const x = document.getElementById(id); return x ? x.value : null; };
+  const d = S.draft || (S.draft = {});
+  ['title', 'time', 'place', 'date'].forEach((f) => { const v = g('f-' + f); if (v !== null) d[f] = v; });
+}
+
+/* ---------- 연간 ---------- */
+function year() {
+  const y = S.y, ek = new Set(visible().map((e) => e.meet_date));
+  return '<div class="yhd"><button class="ib" data-ystep="-1" aria-label="이전 해">‹</button><h2>' + y + '년</h2><button class="ib" data-ystep="1" aria-label="다음 해">›</button></div><div class="yv">'
+    + Array.from({ length: 12 }, (_, i) => {
+      const m = i + 1, f = new Date(y, i, 1).getDay(), hs = HOL_LIST.filter((h) => h[0].slice(0, 7) === y + '-' + pad(m));
+      let g = [...WD].map((w) => '<span class="wh">' + w + '</span>').join('') + '<span></span>'.repeat(f);
+      for (let d = 1; d <= dim(y, m); d++) { const k = ymd(y, m, d), w = wk(k); g += '<span class="' + [HOL[k] ? 'h' : w === 0 ? 's' : w === 6 ? 't' : '', ek.has(k) ? 'e' : ''].join(' ').trim() + '">' + d + '</span>'; }
+      const cnt = visible().filter((e) => e.meet_date.slice(0, 7) === y + '-' + pad(m)).length;
+      const names = [...new Set(hs.map((h) => (h[2] ? '대체공휴일' : h[1].replace(' 연휴', ''))))];
+      return '<button class="mm" data-go="' + m + '"><h3>' + m + '월<small>' + (cnt ? '일정 ' + cnt + '건' : '') + '</small></h3><div class="mg">' + g + '</div><p>' + (names.length ? esc(names.join(' · ')) : '공휴일 없음') + '</p></button>';
+    }).join('') + '</div>';
+}
+
+/* ---------- 공휴일 ---------- */
+function holidays() {
+  const h27 = HOL_LIST.filter((h) => h[0].startsWith('2027'));
+  const off = (k) => { const w = wk(k); return w === 0 || w === 6 || !!HOL[k]; };
+  let offN = 0, runs = [], cur = null;
+  for (let m = 1; m <= 12; m++) for (let d = 1; d <= dim(2027, m); d++) {
+    const k = ymd(2027, m, d);
+    if (off(k)) { offN++; (cur = cur || []).push(k); } else { if (cur && cur.length >= 3) runs.push(cur); cur = null; }
+  }
+  if (cur && cur.length >= 3) runs.push(cur);
+  const rows = h27.map((h) => '<tr><td class="dd">' + md(h[0]) + '</td><td>' + WD[wk(h[0])] + '</td><td>' + esc(holName(h)) + '</td><td>'
+    + (h[2] ? '<span class="tg s">대체</span>' : h[1].indexOf('연휴') >= 0 ? '<span class="tg">연휴</span>' : '<span class="tg">공휴일</span>') + '</td></tr>').join('');
+  const lw = runs.map((r) => '<div class="lr"><span class="lb">' + md(r[0]) + ' – ' + md(r[r.length - 1]) + '<small>' + r.length + '일</small></span><div class="bar">'
+    + r.map((k) => '<span class="' + (HOL[k] ? 'o' : 'w') + '">' + WD[wk(k)] + '</span>').join('') + '<span></span>'.repeat(Math.max(0, 4 - r.length)) + '</div></div>').join('');
+  return '<div class="stats"><div class="a"><b>' + h27.length + '일</b><span>2027 공휴일</span></div><div><b>' + h27.filter((h) => h[2]).length + '일</b><span>대체공휴일</span></div>'
+    + '<div><b>' + offN + '일</b><span>주5일 기준 쉬는 날</span></div><div><b>' + runs.length + '번</b><span>3일 이상 연휴</span></div></div>'
+    + '<div class="lv"><section class="box"><h4>2027 공휴일</h4><div style="overflow-x:auto"><table><thead><tr><th>날짜</th><th>요일</th><th>이름</th><th>구분</th></tr></thead><tbody>' + rows + '</tbody></table></div></section>'
+    + '<section class="box"><h4>3일 이상 연휴</h4><div class="lw">' + lw + '</div><p class="empty">빨강은 공휴일, 검정은 주말. 현충일(6.6 일)은 대체공휴일 대상이 아니에요.</p></section></div>';
+}
+
+/* ---------- 만난 사람 ---------- */
+function netAgg() {
+  const O = {};
+  visible().forEach((e) => (e.offices || []).forEach((o) => {
+    const x = O[o.c] || (O[o.c] = { c: o.c, n: o.n, dates: [], P: {} }); x.dates.push(e.meet_date);
+    (o.met || []).forEach((p) => { const y = x.P[p.k] || (x.P[p.k] = { n: p.n, r: p.r, dates: [] }); y.dates.push(e.meet_date); });
+  }));
+  return Object.values(O).map((x) => {
+    x.dates.sort(); Object.values(x.P).forEach((y) => y.dates.sort()); x.last = x.dates[x.dates.length - 1]; return x;
+  }).sort((a, b) => (a.last < b.last ? 1 : -1));
+}
+function netCards() {
+  const q = (S.nq || '').trim(), all = netAgg();
+  if (!all.length) return '<p class="empty">아직 기록이 없어요. 월간 화면에서 날짜를 누르고 의원실을 골라 만난 사람을 체크해 보세요.</p>';
+  const list = all.filter((x) => !q || x.n.includes(q) || partyOf(x.c).includes(q) || Object.values(x.P).some((p) => p.n.includes(q)));
+  if (!list.length) return '<p class="empty">찾는 이름이 없어요.</p>';
+  const ds = (arr) => arr.map((d) => '<button type="button" class="lk" data-jump="' + d + '">' + md(d) + '</button>').join(', ');
+  return list.map((x) => {
+    const m = RM[x.c], ps = Object.values(x.P).sort((a, b) => b.dates.length - a.dates.length);
+    return '<article class="nc"><h3><a href="./#m-' + esc(x.c) + '">' + esc(x.n) + ' 의원실</a>' + pty(partyOf(x.c)) + (m ? '<small>' + esc(m.district) + '</small>' : '') + '</h3>'
+      + '<p class="cnt"><b>' + x.dates.length + '회</b> 만남 · 최근 ' + ds([x.last]) + '</p>'
+      + (ps.length ? '<ul class="nl">' + ps.map((p) => '<li>' + esc(p.n) + ' <small>' + esc(p.r) + '</small><span class="x">' + p.dates.length + '회 · ' + ds(p.dates) + '</span></li>').join('') + '</ul>' : '<p class="empty" style="margin:0">체크한 사람이 없어요.</p>')
+      + '</article>';
+  }).join('');
+}
+function people() {
+  const a = netAgg(), pc = a.reduce((s, x) => s + Object.keys(x.P).length, 0);
+  return '<div class="nhd"><input id="nq" placeholder="의원실, 사람, 정당으로 찾기" value="' + esc(S.nq || '') + '"><p>' + (mode === 'team' ? '팀 전체' : '내 기록') + ' · 의원실 ' + a.length + '곳 · 사람 ' + pc + '명</p></div><div class="nv" id="nlist">' + netCards() + '</div>';
+}
+
+/* ---------- 그리기 ---------- */
+function gate() {
+  return '<div class="gate"><h2>로그인한 팀원만 볼 수 있어요</h2><p>국회 네트워크 관리에서 팀 계정으로 로그인한 뒤 다시 열어 주세요.</p><a class="btn" href="./">로그인하러 가기</a></div>';
+}
+function render() {
+  const h = location.hash.slice(1); S.view = VIEWS.indexOf(h) > 0 ? h : 'month';
+  $('#tabs').hidden = !me; $('#tools').hidden = !me;
+  if (!me) { app.innerHTML = sb ? gate() : '<div class="gate"><h2>팀 기능이 설정되지 않았어요</h2><p>docs/config.js 의 Supabase 설정이 필요합니다.</p></div>'; return; }
+  $('#who').textContent = profiles[me.uid] || me.email || '';
+  $('#mPersonal').setAttribute('aria-pressed', mode === 'personal'); $('#mTeam').setAttribute('aria-pressed', mode === 'team');
+  document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.v === S.view));
+  app.innerHTML = S.view === 'year' ? year() : S.view === 'holidays' ? holidays() : S.view === 'people' ? people() : month();
+}
+const go = (v) => { const h = v === 'month' ? '' : '#' + v; if (location.hash !== h) { if (h) location.hash = h; else history.pushState(null, '', location.pathname); } render(); };
+function setYM(y, m) { if (m < 1) { y--; m = 12; } if (m > 12) { y++; m = 1; } S.y = y; S.m = m; if (S.sel.slice(0, 7) !== y + '-' + pad(m)) S.sel = ymd(y, m, 1); S.edit = null; S.draft = {}; render(); }
+
+/* ---------- 저장 ---------- */
+const missing = (e) => !!e && (e.code === '42P01' || e.code === 'PGRST205' || /meetings/.test(e.message || ''));
+async function loadAll() {
+  const [ev, pr] = await Promise.all([
+    sb.from('meetings').select('id,user_id,meet_date,meet_time,title,place,offices').order('meet_date'),
+    sb.from('profiles').select('user_id,name'),
+  ]);
+  if (pr && !pr.error) { profiles = {}; pr.data.forEach((p) => { profiles[p.user_id] = p.name; }); }
+  if (ev.error) { tableOk = !missing(ev.error); setStatus(tableOk ? '일정을 불러오지 못했습니다: ' + ev.error.message : '일정표 표가 아직 없습니다. 관리자가 supabase/meetings.sql 을 실행해야 합니다.', true); return false; }
+  tableOk = true; EV = ev.data || []; return true;
+}
+const clean = (offs) => (offs || []).map((o) => ({ c: o.c, n: o.n, met: (o.met || []).map((p) => ({ k: p.k, n: p.n, r: p.r })) }));
+async function saveForm() {
+  syncDraft();
+  const d = S.draft, title = (d.title || '').trim();
+  if (!title || busy) return;
+  const row = { meet_date: S.edit ? (d.date || S.sel) : S.sel, meet_time: d.time || null, title, place: (d.place || '').trim(), offices: clean(d.offs) };
+  busy = true; render();
+  const r = S.edit ? await sb.from('meetings').update(row).eq('id', S.edit).select('id,user_id,meet_date,meet_time,title,place,offices').single()
+    : await sb.from('meetings').insert(row).select('id,user_id,meet_date,meet_time,title,place,offices').single();
+  busy = false;
+  if (r.error) { setStatus('저장하지 못했습니다: ' + r.error.message, true); render(); return; }
+  setStatus('');
+  EV = EV.filter((x) => x.id !== r.data.id).concat(r.data);
+  if (S.edit) { S.sel = r.data.meet_date; [S.y, S.m] = parts(r.data.meet_date); }
+  S.edit = null; S.draft = {}; render();
+}
+async function removeEv(id) {
+  const e = EV.find((x) => x.id === id); if (!e || !mine(e)) return;
+  const r = await sb.from('meetings').delete().eq('id', id);
+  if (r.error) { setStatus('지우지 못했습니다: ' + r.error.message, true); return; }
+  EV = EV.filter((x) => x.id !== id); if (S.edit === id) { S.edit = null; S.draft = {}; }
+  lastDel = e; render(); toast('일정을 지웠어요');
+}
+async function undoDel() {
+  const e = lastDel; lastDel = null; $('#toast').hidden = true; if (!e) return;
+  const r = await sb.from('meetings').insert({ meet_date: e.meet_date, meet_time: e.meet_time, title: e.title, place: e.place, offices: e.offices }).select('id,user_id,meet_date,meet_time,title,place,offices').single();
+  if (r.error) { setStatus('되돌리지 못했습니다: ' + r.error.message, true); return; }
+  EV.push(r.data); render();
+}
+function toast(msg) { $('#toastMsg').textContent = msg; $('#toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('#toast').hidden = true; }, 6000); }
+
+/* ---------- 이벤트 ---------- */
+$('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b) go(b.dataset.v); });
+$('#mPersonal').addEventListener('click', () => { mode = 'personal'; lsSet('af-mode', mode); render(); });
+$('#mTeam').addEventListener('click', () => { mode = 'team'; lsSet('af-mode', mode); render(); });
+$('#undo').addEventListener('click', undoDel);
+window.addEventListener('hashchange', render);
+window.addEventListener('popstate', render);
+app.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-d],[data-step],[data-today],[data-ystep],[data-go],[data-del],[data-edit],[data-cancel],[data-pick],[data-rmo],[data-jump]');
+  if (!t) return;
+  const ds = t.dataset;
+  if (ds.d) { if (S.edit) { S.edit = null; S.draft = {}; } S.sel = ds.d; render(); if (innerWidth < 960) { const p = app.querySelector('.pn'); if (p) p.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
+  else if (ds.step) setYM(S.y, S.m + Number(ds.step));
+  else if (ds.today) { S.sel = todayK(); setYM(ty, tm); }
+  else if (ds.ystep) { S.y += Number(ds.ystep); render(); }
+  else if (ds.go) { setYM(S.y, Number(ds.go)); go('month'); }
+  else if (ds.del) removeEv(Number(ds.del));
+  else if (ds.edit) {
+    const x = EV.find((y) => y.id === Number(ds.edit)); if (!x || !mine(x)) return;
+    S.edit = x.id; S.draft = { title: x.title, time: x.meet_time || '', place: x.place || '', date: x.meet_date, offs: clean(x.offices) };
+    render(); const f = $('#f-title'); if (f) { f.focus(); f.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  }
+  else if (ds.cancel) { S.edit = null; S.draft = {}; render(); }
+  else if (ds.pick) {
+    syncDraft(); const m = RM[ds.pick]; S.draft.offs = S.draft.offs || [];
+    if (m && !S.draft.offs.some((o) => o.c === m.id)) S.draft.offs.push({ c: m.id, n: m.name, met: [] });
+    render(); const q = $('#f-q'); if (q) q.focus();
+  }
+  else if (ds.rmo) { syncDraft(); S.draft.offs = (S.draft.offs || []).filter((o) => o.c !== ds.rmo); render(); }
+  else if (ds.jump) { S.sel = ds.jump; [S.y, S.m] = parts(ds.jump); S.edit = null; S.draft = {}; go('month'); }
+});
+app.addEventListener('input', (e) => {
+  const t = e.target;
+  if (t.id === 'nq') { S.nq = t.value; const l = $('#nlist'); if (l) l.innerHTML = netCards(); return; }
+  if (t.id === 'f-q') { $('#res').innerHTML = search(t.value); return; }
+  if (t.closest('#f') && t.type !== 'checkbox') syncDraft();
+});
+app.addEventListener('change', (e) => {
+  const t = e.target; if (!t.dataset.p) return;
+  const o = (S.draft.offs || []).find((x) => x.c === t.dataset.o); if (!o) return;
+  o.met = o.met.filter((x) => x.k !== t.dataset.p);
+  if (t.checked) o.met.push({ k: t.dataset.p, n: t.dataset.n, r: t.dataset.r });
+});
+app.addEventListener('submit', (e) => { e.preventDefault(); saveForm(); });
+document.addEventListener('keydown', (e) => {
+  if (S.view !== 'month' || !me || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  if (e.key === 'ArrowLeft') setYM(S.y, S.m - 1);
+  if (e.key === 'ArrowRight') setYM(S.y, S.m + 1);
+});
+
+/* ---------- 시작 ---------- */
+async function onSession(session) {
+  const uid = session && session.user ? session.user.id : null;
+  if (uid === (me ? me.uid : null) && EV.length) return;
+  me = uid ? { uid, email: session.user.email || '' } : null;
+  if (me) { app.innerHTML = '<p class="loading">일정을 불러오는 중…</p>'; await loadAll(); } else EV = [];
+  render();
+}
+async function poll() {
+  if (!sb || !me || busy || S.edit || document.visibilityState !== 'visible') return;
+  const before = JSON.stringify(EV.map((e) => [e.id, e.meet_date, e.title, e.meet_time, e.place, e.offices]));
+  if (!(await loadAll())) return;
+  const a = document.activeElement;
+  if (JSON.stringify(EV.map((e) => [e.id, e.meet_date, e.title, e.meet_time, e.place, e.offices])) !== before && !(a && a.closest && a.closest('#f'))) render();
+}
+(async function init() {
+  fetch('data/members.json', { cache: 'no-cache' }).then((r) => r.json()).then((list) => {
+    members = list.map((m) => { m.id = idOf(m.code); m.staff = m.staff || {}; ROLES.forEach((r) => { m.staff[r] = m.staff[r] || []; }); return m; });
+    RM = {}; members.forEach((m) => { RM[m.id] = m; });
+    if (me) render();
+  }).catch(() => setStatus('의원 명단을 불러오지 못했습니다.', true));
+  if (CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY && window.supabase && window.supabase.createClient) {
+    try {
+      const url = String(CFG.SUPABASE_URL).trim().replace(/\/(auth|rest)\/v1.*$/i, '').replace(/\/+$/, '');
+      sb = window.supabase.createClient(url, String(CFG.SUPABASE_ANON_KEY).trim(), { auth: { flowType: 'pkce', persistSession: true, detectSessionInUrl: false } });
+      const { data } = await sb.auth.getSession();
+      await onSession(data && data.session);
+      sb.auth.onAuthStateChange((_ev, session) => { setTimeout(() => onSession(session), 0); });
+    } catch (e) { sb = null; setStatus('팀 기능에 연결하지 못했습니다: ' + e.message, true); render(); }
+  } else render();
+  setInterval(poll, 60000);
+  document.addEventListener('visibilitychange', poll);
+})();
+})();

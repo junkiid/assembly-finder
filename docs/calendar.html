@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>일정표 · 국회 네트워크 관리</title>
+<meta name="description" content="의원실 만남 일정을 달력에 적고, 누구를 만났는지 기록하는 팀용 일정표">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600&family=Noto+Serif+KR:wght@600;700&display=swap">
+<link rel="stylesheet" href="calendar.css?v=20261218a">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="back" href="./">← 국회 네트워크 관리</a>
+    <div class="row">
+      <h1>네트워크 일정표</h1>
+      <div class="tools" id="tools" hidden>
+        <div class="seg" role="group" aria-label="보기 모드">
+          <button type="button" id="mPersonal" aria-pressed="true">개인</button>
+          <button type="button" id="mTeam" aria-pressed="false">팀</button>
+        </div>
+        <span class="who" id="who"></span>
+      </div>
+    </div>
+    <nav class="tabs" id="tabs" role="tablist" hidden>
+      <button role="tab" data-v="month" aria-selected="true">월간</button>
+      <button role="tab" data-v="year" aria-selected="false">연간</button>
+      <button role="tab" data-v="holidays" aria-selected="false">공휴일</button>
+      <button role="tab" data-v="people" aria-selected="false">만난 사람</button>
+    </nav>
+  </header>
+  <div class="status" id="status" role="status"></div>
+  <main id="app"><p class="loading">불러오는 중…</p></main>
+  <footer class="foot">공휴일: 우주항공청 「2027년도 월력요항」(노동절·제헌절 포함). 선거일·임시공휴일은 아직 정해지지 않아 넣지 않았습니다. 의원·보좌진 명단은 앱과 같은 명단(매일 자동 갱신)을 씁니다.</footer>
+</div>
+<div class="toast" id="toast" hidden><span id="toastMsg"></span><button type="button" id="undo">되돌리기</button></div>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="calendar.js?v=20261218a"></script>
+</body>
+</html>

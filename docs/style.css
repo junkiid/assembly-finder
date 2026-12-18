@@ -427,3 +427,11 @@ header h1.brand .ttl{font-family:'Hahmlet',var(--font-name);font-weight:800;font
   padding:10px 10px 10px 16px;border-radius:14px;background:var(--surface);border:1px solid var(--accent);box-shadow:0 8px 24px rgba(0,0,0,.18);font-size:14px;max-width:calc(100vw - 24px);white-space:nowrap}
 .updbar .btn{font-size:14px;padding:7px 14px}
 .updx{background:none;border:0;font-size:20px;line-height:1;color:var(--muted);cursor:pointer;padding:4px 6px}
+
+/* 일정표 버튼: 로그인했을 때만 보임 (app.js renderAuth). PC는 제목 줄 오른쪽 끝, 휴대폰은 제목 오른쪽 */
+.calbtn{display:inline-flex;align-items:center;gap:6px;text-decoration:none;white-space:nowrap;font-size:13.5px;padding:7px 14px}
+.calbtn:hover{filter:brightness(1.08)}
+@media (min-width:761px){header .calbtn{grid-column:2;grid-row:1;justify-self:end;align-self:center}}
+@media (max-width:760px){header{position:relative}header .calbtn{position:absolute;top:2px;right:0}}
+@media (max-width:600px){header .calbtn{padding:6px 10px;font-size:12.5px}}
+@media (max-width:370px){header .calbtn{font-size:0;gap:0;padding:8px 10px}header .calbtn svg{width:16px;height:16px}}
