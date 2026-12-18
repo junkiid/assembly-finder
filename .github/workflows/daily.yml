@@ -35,6 +35,13 @@ jobs:
           ASSEMBLY_KEY: ${{ secrets.ASSEMBLY_KEY }}
         run: python3 scripts/update_members.py
 
+      - name: 공휴일 갱신 (한국천문연구원 특일 정보, 올해·내년)
+        # 실패해도 명단 저장·배포는 계속한다 (스크립트도 항상 0으로 끝남)
+        continue-on-error: true
+        env:
+          HOLIDAY_KEY: ${{ secrets.HOLIDAY_KEY }}
+        run: python3 scripts/update_holidays.py
+
       - name: 변경된 데이터 저장
         run: |
           git config user.name "github-actions[bot]"

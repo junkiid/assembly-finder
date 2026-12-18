@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600&family=Noto+Serif+KR:wght@600;700&display=swap">
 <!-- 제목 전용 글꼴: 메인과 같은 Hahmlet, 제목 글자만 받아 온다 -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@800&display=swap&text=%EB%84%A4%ED%8A%B8%EC%9B%8C%ED%81%AC%EC%9D%BC%EC%A0%95%ED%91%9C">
-<link rel="stylesheet" href="calendar.css?v=20261218b">
+<link rel="stylesheet" href="calendar.css?v=20261218d">
 </head>
 <body>
 <div class="wrap">
@@ -24,7 +24,7 @@
           <button type="button" id="mPersonal" aria-pressed="true">개인</button>
           <button type="button" id="mTeam" aria-pressed="false">팀</button>
         </div>
-        <a class="who" id="who" href="./" title="국회 네트워크 관리로 돌아가기"></a>
+        <div class="mestk"><a class="who" id="who" href="./" title="국회 네트워크 관리로 돌아가기"></a><button type="button" class="hbtn" id="printBtn" hidden aria-label="지금 보는 달력을 인쇄하거나 PDF로 저장"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M4 1.5h8v3.25H4zM2.75 5.75h10.5A1.75 1.75 0 0 1 15 7.5v4.25h-2.5V14.5h-9v-2.75H1V7.5a1.75 1.75 0 0 1 1.75-1.75zM5 10v3h6v-3zm7.25-2.75a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5z"/></svg>인쇄 · PDF</button></div>
       </div>
     </div>
     <nav class="tabs" id="tabs" role="tablist" hidden>
@@ -37,11 +37,11 @@
   </header>
   <div class="status" id="status" role="status"></div>
   <main id="app"><p class="loading">불러오는 중…</p></main>
-  <footer class="foot">공휴일: 우주항공청 「2027년도 월력요항」(노동절·제헌절 포함). 선거일·임시공휴일은 아직 정해지지 않아 넣지 않았습니다. 의원·보좌진 명단은 앱과 같은 명단(매일 자동 갱신)을 씁니다.</footer>
+  <footer class="foot">공휴일: 한국천문연구원 특일 정보(공공데이터포털)를 매일 새벽 자동으로 받아 옵니다. 임시공휴일·선거일·다음 해 공휴일도 정부가 정하는 대로 들어옵니다. 의원·보좌진 명단은 앱과 같은 명단(매일 자동 갱신)을 씁니다.</footer>
 </div>
 <div class="toast" id="toast" hidden><span id="toastMsg"></span><button type="button" id="undo">되돌리기</button></div>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="calendar.js?v=20261218b"></script>
+<script src="calendar.js?v=20261218d"></script>
 </body>
 </html>

@@ -16,8 +16,9 @@ const PARTY = { '더불어민주당': ['pty-dp', 'var(--dp-bg)'], '국민의힘'
 const pty = (p) => (p ? '<span class="pty ' + ((PARTY[p] || [''])[0]) + '">' + esc(p) + '</span>' : '');
 const WD = '일월화수목금토';
 
-/* ---------- 공휴일 (우주항공청 2027년 월력요항) ---------- */
-const HOL_LIST = [
+/* ---------- 공휴일 ----------
+   data/holidays.json(매일 새벽 한국천문연구원 특일 정보로 갱신)을 읽어 덮어쓴다. 아래는 파일을 못 읽을 때 쓰는 기본값. */
+let HOL_LIST = [
   ['2026-12-25', '성탄절'],
   ['2027-01-01', '신정'], ['2027-02-06', '설날 연휴'], ['2027-02-07', '설날'], ['2027-02-08', '설날 연휴'], ['2027-02-09', '대체공휴일', '설날'],
   ['2027-03-01', '삼일절'], ['2027-05-01', '노동절'], ['2027-05-03', '대체공휴일', '노동절'], ['2027-05-05', '어린이날'], ['2027-05-13', '부처님오신날'],
@@ -25,9 +26,26 @@ const HOL_LIST = [
   ['2027-09-14', '추석 연휴'], ['2027-09-15', '추석'], ['2027-09-16', '추석 연휴'], ['2027-10-03', '개천절'], ['2027-10-04', '대체공휴일', '개천절'],
   ['2027-10-09', '한글날'], ['2027-10-11', '대체공휴일', '한글날'], ['2027-12-25', '성탄절'], ['2027-12-27', '대체공휴일', '성탄절'],
 ];
-const HOL = {}; HOL_LIST.forEach((h) => { HOL[h[0]] = h; });
+const holWait = (y) => (y > new Date().getFullYear() ? y + '년 공휴일은 아직 발표 전이에요. 정부가 발표하면(보통 전년도 6월 말) 매일 새벽 갱신 때 자동으로 들어와요.' : y + '년 공휴일 자료를 아직 받아 오지 못했어요. 매일 새벽 갱신 때 들어와요.');
 const holName = (h) => (h[2] ? h[2] + ' 대체공휴일' : h[1]);
 const holShort = (h) => (h[2] ? '대체(' + h[2] + ')' : h[1]);
+let HOL = {}, HOLS = [], HOL_YEARS = new Set(['2027']), holUpdated = '';
+let CH = [], chOk = true;   // 팀이 직접 추가한 휴일 (custom_holidays 표): 모든 팀원에게 빨간 날로 보인다
+/* HOLS: 공식 + 직접 추가 목록(목록 화면용). HOL[날짜]: 그날 표시용 한 줄(여러 개면 이름을 합침). 직접 추가는 4번째 값에 원본 행 */
+function indexHol() {
+  HOLS = HOL_LIST.concat(CH.map((c) => [c.hol_date, c.name, '', c])).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : (a[3] ? 1 : 0) - (b[3] ? 1 : 0)));
+  const g = {}; HOLS.forEach((h) => { (g[h[0]] = g[h[0]] || []).push(h); });
+  HOL = {}; Object.keys(g).forEach((k) => { HOL[k] = g[k].length === 1 ? g[k][0] : [k, g[k].map(holName).join(' · ')]; });
+}
+indexHol();
+function applyHolidays(j) {
+  const ys = j && j.years ? Object.keys(j.years) : [];
+  if (!ys.length) return;
+  HOL_LIST = HOL_LIST.filter((h) => ys.indexOf(h[0].slice(0, 4)) < 0);
+  ys.forEach((y) => { (j.years[y] || []).forEach((r) => { if (Array.isArray(r) && /^\d{4}-\d{2}-\d{2}$/.test(r[0])) HOL_LIST.push([String(r[0]), String(r[1] || ''), r[2] ? String(r[2]) : undefined].filter((x) => x !== undefined)); }); HOL_YEARS.add(y); });
+  HOL_LIST.sort((a, b) => (a[0] < b[0] ? -1 : 1)); indexHol();
+  holUpdated = j.updatedAt ? String(j.updatedAt).slice(0, 10).replace(/-/g, '.') : '';
+}
 
 /* ---------- 날짜 ---------- */
 const pad = (n) => String(n).padStart(2, '0');
@@ -60,7 +78,6 @@ function setStatus(t, err) { const s = $('#status'); s.textContent = t || ''; s.
 
 /* ---------- 인쇄 (A4 가로 한 장) ---------- */
 const PRINT_ICON = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M4 1.5h8v3.25H4zM2.75 5.75h10.5A1.75 1.75 0 0 1 15 7.5v4.25h-2.5V14.5h-9v-2.75H1V7.5a1.75 1.75 0 0 1 1.75-1.75zM5 10v3h6v-3zm7.25-2.75a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5z"/></svg>';
-const printBtn = () => '<button class="tb pbtn" data-print="1" aria-label="인쇄하거나 PDF로 저장">' + PRINT_ICON + '<span>인쇄 · PDF</span></button>';
 const pad2 = (t) => (t < 10 ? '0' : '') + t;
 function printHead(title) {
   const t = new Date();
@@ -87,13 +104,13 @@ function month() {
       + (h ? '<span class="hn">' + esc(holShort(h)) + '</span>' : '') + '<span class="ev">' + chips + '</span></button>';
   }
   for (let i = 0; i < (7 - (f + n) % 7) % 7; i++) cells += '<div class="c x"></div>';
-  const mh = HOL_LIST.filter((h) => h[0].slice(0, 7) === y + '-' + pad(m));
+  const mh = HOLS.filter((h) => h[0].slice(0, 7) === y + '-' + pad(m));
   return '<div class="mv"><section class="cal">' + printHead(y + '년 ' + m + '월 일정표')
     + '<div class="nav"><button class="ib" data-step="-1" aria-label="이전 달">‹</button><h2>' + m + '월<small>' + y + '</small></h2>'
-    + (S.y === ty && S.m === tm ? '' : '<button class="tb" data-today="1">오늘</button>') + printBtn() + '<button class="ib" data-step="1" aria-label="다음 달">›</button></div>'
+    + (S.y === ty && S.m === tm ? '' : '<button class="tb" data-today="1">오늘</button>') + '<button class="ib" data-step="1" aria-label="다음 달">›</button></div>'
     + '<div class="wd">' + [...WD].map((w) => '<span>' + w + '</span>').join('') + '</div><div class="gr" style="--rows:' + Math.ceil((f + n) / 7) + '">' + cells + '</div></section>'
     + '<aside class="pn">' + day() + '<div class="box"><h4>' + m + '월 공휴일</h4>'
-    + (mh.length ? '<ul class="hl">' + mh.map((h) => '<li><span class="d">' + md(h[0]) + ' ' + WD[wk(h[0])] + '</span>' + esc(holName(h)) + '</li>').join('') + '</ul>' : '<p class="empty" style="margin:0">' + (y === 2027 || (y === 2026 && m === 12) ? '이번 달은 공휴일이 없어요.' : '이 달의 공휴일 정보는 아직 넣지 않았어요.') + '</p>')
+    + (mh.length ? '<ul class="hl">' + mh.map((h) => '<li><span class="d">' + md(h[0]) + ' ' + WD[wk(h[0])] + '</span>' + esc(holName(h)) + (h[3] ? ' <span class="tg cu">직접 추가</span>' : '') + '</li>').join('') + '</ul>' : '<p class="empty" style="margin:0">' + (HOL_YEARS.has(String(y)) ? '이번 달은 공휴일이 없어요.' : holWait(y)) + '</p>')
     + '</div></aside></div>';
 }
 function evItem(e) {
@@ -176,8 +193,8 @@ function week() {
   }).join('');
   const isThis = days.indexOf(tk) >= 0;
   return '<div class="mv"><section class="cal">' + printHead(parts(st)[0] + '년 ' + title + ' 주간 일정표')
-    + '<div class="nav"><button class="ib" data-wstep="-7" aria-label="이전 주">‹</button><h2>' + title + '<small>' + parts(st)[0] + '</small></h2>'
-    + (isThis ? '' : '<button class="tb" data-today="1">이번 주</button>') + printBtn() + '<button class="ib" data-wstep="7" aria-label="다음 주">›</button></div>'
+    + '<div class="nav"><button class="ib" data-wstep="-7" aria-label="이전 주">‹</button><h2><span class="tl">' + title + '</span><span class="ts">' + sm + '.' + sd + ' – ' + (em !== sm ? em + '.' : '') + ed + '</span><small>' + parts(st)[0] + '</small></h2>'
+    + (isThis ? '' : '<button class="tb" data-today="1">이번 주</button>') + '<button class="ib" data-wstep="7" aria-label="다음 주">›</button></div>'
     + '<div class="wk">' + cols + '</div></section><aside class="pn">' + day() + '</aside></div>';
 }
 
@@ -186,7 +203,7 @@ function year() {
   const y = S.y, ek = new Set(visible().map((e) => e.meet_date));
   return '<div class="yhd"><button class="ib" data-ystep="-1" aria-label="이전 해">‹</button><h2>' + y + '년</h2><button class="ib" data-ystep="1" aria-label="다음 해">›</button></div><div class="yv">'
     + Array.from({ length: 12 }, (_, i) => {
-      const m = i + 1, f = new Date(y, i, 1).getDay(), hs = HOL_LIST.filter((h) => h[0].slice(0, 7) === y + '-' + pad(m));
+      const m = i + 1, f = new Date(y, i, 1).getDay(), hs = HOLS.filter((h) => h[0].slice(0, 7) === y + '-' + pad(m));
       let g = [...WD].map((w) => '<span class="wh">' + w + '</span>').join('') + '<span></span>'.repeat(f);
       for (let d = 1; d <= dim(y, m); d++) { const k = ymd(y, m, d), w = wk(k); g += '<span class="' + [HOL[k] ? 'h' : w === 0 ? 's' : w === 6 ? 't' : '', ek.has(k) ? 'e' : ''].join(' ').trim() + '">' + d + '</span>'; }
       const cnt = visible().filter((e) => e.meet_date.slice(0, 7) === y + '-' + pad(m)).length;
@@ -197,22 +214,52 @@ function year() {
 
 /* ---------- 공휴일 ---------- */
 function holidays() {
-  const h27 = HOL_LIST.filter((h) => h[0].startsWith('2027'));
+  const Y = S.y, list = HOLS.filter((h) => h[0].startsWith(Y + '-')), mineC = list.filter((h) => h[3]);
   const off = (k) => { const w = wk(k); return w === 0 || w === 6 || !!HOL[k]; };
   let offN = 0, runs = [], cur = null;
-  for (let m = 1; m <= 12; m++) for (let d = 1; d <= dim(2027, m); d++) {
-    const k = ymd(2027, m, d);
+  for (let m = 1; m <= 12; m++) for (let d = 1; d <= dim(Y, m); d++) {
+    const k = ymd(Y, m, d);
     if (off(k)) { offN++; (cur = cur || []).push(k); } else { if (cur && cur.length >= 3) runs.push(cur); cur = null; }
   }
   if (cur && cur.length >= 3) runs.push(cur);
-  const rows = h27.map((h) => '<tr><td class="dd">' + md(h[0]) + '</td><td>' + WD[wk(h[0])] + '</td><td>' + esc(holName(h)) + '</td><td>'
-    + (h[2] ? '<span class="tg s">대체</span>' : h[1].indexOf('연휴') >= 0 ? '<span class="tg">연휴</span>' : '<span class="tg">공휴일</span>') + '</td></tr>').join('');
+  const tag = (h) => (h[3] ? '<span class="tg cu">직접 추가</span>' : h[2] ? '<span class="tg s">대체</span>' : h[1].indexOf('연휴') >= 0 ? '<span class="tg">연휴</span>' : '<span class="tg">공휴일</span>');
+  const rows = list.map((h) => '<tr' + (h[3] ? ' class="cr"' : '') + '><td class="dd">' + md(h[0]) + '</td><td>' + WD[wk(h[0])] + '</td><td>' + esc(holName(h))
+    + (h[3] ? '<small class="cby">' + (mine({ user_id: h[3].created_by }) ? '내가 추가' : esc(whoName(h[3].created_by)) + ' 추가') + '</small>' : '') + '</td><td>' + tag(h)
+    + (h[3] && mine({ user_id: h[3].created_by }) ? '<button type="button" class="ab" data-hdel="' + h[3].id + '" aria-label="' + esc(h[1]) + ' 휴일 지우기">×</button>' : '') + '</td></tr>').join('');
   const lw = runs.map((r) => '<div class="lr"><span class="lb">' + md(r[0]) + ' – ' + md(r[r.length - 1]) + '<small>' + r.length + '일</small></span><div class="bar">'
     + r.map((k) => '<span class="' + (HOL[k] ? 'o' : 'w') + '">' + WD[wk(k)] + '</span>').join('') + '<span></span>'.repeat(Math.max(0, 4 - r.length)) + '</div></div>').join('');
-  return '<div class="stats"><div class="a"><b>' + h27.length + '일</b><span>2027 공휴일</span></div><div><b>' + h27.filter((h) => h[2]).length + '일</b><span>대체공휴일</span></div>'
+  const head = '<div class="yhd"><button class="ib" data-ystep="-1" aria-label="이전 해">‹</button><h2>' + Y + '년 공휴일</h2><button class="ib" data-ystep="1" aria-label="다음 해">›</button></div>';
+  const add = '<section class="box hadd"><h4>휴일 직접 추가</h4>'
+    + (chOk ? '<form id="hf" class="hf"><label>날짜<input id="h-date" type="date" required min="' + Y + '-01-01" max="' + Y + '-12-31" value="' + esc(S.hdate || '') + '"></label>'
+      + '<label>이름<input id="h-name" required maxlength="40" placeholder="예: 회사 창립기념일" value="' + esc(S.hname || '') + '"></label>'
+      + '<button class="go"' + (busy ? ' disabled' : '') + '>휴일 추가</button></form>'
+      + '<p class="empty" style="margin:8px 0 0">추가한 휴일은 팀원 모두의 달력에 빨간 날로 보여요. 지우기는 추가한 사람만 할 수 있어요.</p>'
+      : '<p class="empty" style="margin:0">휴일 추가 표가 아직 없습니다. 관리자가 supabase/custom_holidays.sql 을 실행해야 합니다.</p>')
+    + '</section>';
+  const table = '<section class="box"><h4>' + Y + ' 공휴일' + (mineC.length ? ' <small class="cnt2">직접 추가 ' + mineC.length + '일 포함</small>' : '') + '</h4>'
+    + (list.length ? '<div style="overflow-x:auto"><table><thead><tr><th>날짜</th><th>요일</th><th>이름</th><th>구분</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '')
+    + (HOL_YEARS.has(String(Y)) ? '' : '<p class="empty" style="margin:' + (list.length ? '10px' : '0') + ' 0 0">' + holWait(Y) + '</p>') + '</section>';
+  if (!HOL_YEARS.has(String(Y))) return head + '<div class="lv"><div class="pn">' + table + '</div><div class="pn">' + add + '</div></div>';
+  return head + '<div class="stats"><div class="a"><b>' + list.length + '일</b><span>' + Y + ' 공휴일</span></div><div><b>' + list.filter((h) => h[2]).length + '일</b><span>대체공휴일</span></div>'
     + '<div><b>' + offN + '일</b><span>주5일 기준 쉬는 날</span></div><div><b>' + runs.length + '번</b><span>3일 이상 연휴</span></div></div>'
-    + '<div class="lv"><section class="box"><h4>2027 공휴일</h4><div style="overflow-x:auto"><table><thead><tr><th>날짜</th><th>요일</th><th>이름</th><th>구분</th></tr></thead><tbody>' + rows + '</tbody></table></div></section>'
-    + '<section class="box"><h4>3일 이상 연휴</h4><div class="lw">' + lw + '</div><p class="empty">빨강은 공휴일, 검정은 주말. 현충일(6.6 일)은 대체공휴일 대상이 아니에요.</p></section></div>';
+    + '<div class="lv"><div class="pn">' + table + '</div><div class="pn">' + add
+    + '<section class="box"><h4>3일 이상 연휴</h4><div class="lw">' + lw + '</div><p class="empty">빨강은 휴일, 검정은 주말. 현충일은 대체공휴일 대상이 아니에요.' + (holUpdated ? ' 공휴일 자료 갱신 ' + holUpdated + '.' : '') + '</p></section></div></div>';
+}
+async function addHoliday() {
+  const dt = ($('#h-date') || {}).value || '', name = (($('#h-name') || {}).value || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dt) || !name || busy) return;
+  busy = true;
+  const r = await sb.from('custom_holidays').insert({ hol_date: dt, name }).select('id,hol_date,name,created_by').single();
+  busy = false;
+  if (r.error) { setStatus(r.error.code === '23505' ? '그날 같은 이름의 휴일이 이미 있어요.' : '휴일을 추가하지 못했습니다: ' + r.error.message, true); render(); return; }
+  setStatus(''); CH.push(r.data); indexHol(); S.hdate = ''; S.hname = ''; render();
+  toast(md(dt) + ' ' + name + ' 휴일을 추가했어요');
+}
+async function removeHoliday(id) {
+  const c = CH.find((x) => x.id === id); if (!c || !mine({ user_id: c.created_by })) return;
+  const r = await sb.from('custom_holidays').delete().eq('id', id);
+  if (r.error) { setStatus('휴일을 지우지 못했습니다: ' + r.error.message, true); return; }
+  CH = CH.filter((x) => x.id !== id); indexHol(); render();
 }
 
 /* ---------- 만난 사람 ---------- */
@@ -254,6 +301,7 @@ function render() {
   $('#tabs').hidden = !me; $('#tools').hidden = !me;
   if (!me) { app.innerHTML = sb ? gate() : '<div class="gate"><h2>팀 기능이 설정되지 않았어요</h2><p>docs/config.js 의 Supabase 설정이 필요합니다.</p></div>'; return; }
   $('#who').textContent = profiles[me.uid] || me.email || '';
+  $('#printBtn').hidden = !(S.view === 'month' || S.view === 'week');
   $('#mPersonal').setAttribute('aria-pressed', mode === 'personal'); $('#mTeam').setAttribute('aria-pressed', mode === 'team');
   document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.v === S.view));
   app.innerHTML = S.view === 'week' ? week() : S.view === 'year' ? year() : S.view === 'holidays' ? holidays() : S.view === 'people' ? people() : month();
@@ -264,10 +312,12 @@ function setYM(y, m) { if (m < 1) { y--; m = 12; } if (m > 12) { y++; m = 1; } S
 /* ---------- 저장 ---------- */
 const missing = (e) => !!e && (e.code === '42P01' || e.code === 'PGRST205' || /meetings/.test(e.message || ''));
 async function loadAll() {
-  const [ev, pr] = await Promise.all([
+  const [ev, pr, ch] = await Promise.all([
     sb.from('meetings').select('id,user_id,meet_date,meet_time,title,place,offices').order('meet_date'),
     sb.from('profiles').select('user_id,name'),
+    sb.from('custom_holidays').select('id,hol_date,name,created_by').order('hol_date'),
   ]);
+  chOk = !!ch && !ch.error; CH = chOk ? ch.data || [] : []; indexHol();
   if (pr && !pr.error) { profiles = {}; pr.data.forEach((p) => { profiles[p.user_id] = p.name; }); }
   if (ev.error) { tableOk = !missing(ev.error); setStatus(tableOk ? '일정을 불러오지 못했습니다: ' + ev.error.message : '일정표 표가 아직 없습니다. 관리자가 supabase/meetings.sql 을 실행해야 합니다.', true); return false; }
   tableOk = true; EV = ev.data || []; return true;
@@ -293,7 +343,7 @@ async function removeEv(id) {
   const r = await sb.from('meetings').delete().eq('id', id);
   if (r.error) { setStatus('지우지 못했습니다: ' + r.error.message, true); return; }
   EV = EV.filter((x) => x.id !== id); if (S.edit === id) { S.edit = null; S.draft = {}; }
-  lastDel = e; render(); toast('일정을 지웠어요');
+  lastDel = e; render(); toast('일정을 지웠어요', true);
 }
 async function undoDel() {
   const e = lastDel; lastDel = null; $('#toast').hidden = true; if (!e) return;
@@ -301,20 +351,22 @@ async function undoDel() {
   if (r.error) { setStatus('되돌리지 못했습니다: ' + r.error.message, true); return; }
   EV.push(r.data); render();
 }
-function toast(msg) { $('#toastMsg').textContent = msg; $('#toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('#toast').hidden = true; }, 6000); }
+function toast(msg, undo) { $('#toastMsg').textContent = msg; $('#undo').hidden = !undo; $('#toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('#toast').hidden = true; }, 6000); }
 
 /* ---------- 이벤트 ---------- */
 $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b) go(b.dataset.v); });
 $('#mPersonal').addEventListener('click', () => { mode = 'personal'; lsSet('af-mode', mode); render(); });
 $('#mTeam').addEventListener('click', () => { mode = 'team'; lsSet('af-mode', mode); render(); });
 $('#undo').addEventListener('click', undoDel);
+$('#printBtn').addEventListener('click', doPrint);
 window.addEventListener('hashchange', render);
 window.addEventListener('popstate', render);
 app.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-print],[data-d],[data-wstep],[data-step],[data-today],[data-ystep],[data-go],[data-del],[data-edit],[data-cancel],[data-pick],[data-rmo],[data-jump]');
+  const t = e.target.closest('[data-print],[data-hdel],[data-d],[data-wstep],[data-step],[data-today],[data-ystep],[data-go],[data-del],[data-edit],[data-cancel],[data-pick],[data-rmo],[data-jump]');
   if (!t) return;
   const ds = t.dataset;
   if (ds.print) { doPrint(); return; }
+  if (ds.hdel) { removeHoliday(Number(ds.hdel)); return; }
   if (ds.d) { if (S.edit) { S.edit = null; S.draft = {}; } S.sel = ds.d; [S.y, S.m] = parts(ds.d); render(); if (innerWidth < 960) { const p = app.querySelector('.pn'); if (p) p.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
   else if (ds.wstep) { S.sel = addDays(S.sel, Number(ds.wstep)); [S.y, S.m] = parts(S.sel); S.edit = null; S.draft = {}; render(); }
   else if (ds.step) setYM(S.y, S.m + Number(ds.step));
@@ -340,6 +392,8 @@ app.addEventListener('click', (e) => {
 app.addEventListener('input', (e) => {
   const t = e.target;
   if (t.id === 'nq') { S.nq = t.value; const l = $('#nlist'); if (l) l.innerHTML = netCards(); return; }
+  if (t.id === 'h-date') { S.hdate = t.value; return; }
+  if (t.id === 'h-name') { S.hname = t.value; return; }
   if (t.id === 'f-q') { $('#res').innerHTML = search(t.value); return; }
   if (t.closest('#f') && t.type !== 'checkbox') syncDraft();
 });
@@ -349,7 +403,7 @@ app.addEventListener('change', (e) => {
   o.met = o.met.filter((x) => x.k !== t.dataset.p);
   if (t.checked) o.met.push({ k: t.dataset.p, n: t.dataset.n, r: t.dataset.r });
 });
-app.addEventListener('submit', (e) => { e.preventDefault(); saveForm(); });
+app.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.id === 'hf') addHoliday(); else saveForm(); });
 document.addEventListener('keydown', (e) => {
   if ((S.view !== 'month' && S.view !== 'week') || !me || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
   if (S.view === 'week' && /Arrow(Left|Right)/.test(e.key)) { S.sel = addDays(S.sel, e.key === 'ArrowLeft' ? -7 : 7); [S.y, S.m] = parts(S.sel); render(); return; }
@@ -367,12 +421,14 @@ async function onSession(session) {
 }
 async function poll() {
   if (!sb || !me || busy || S.edit || document.visibilityState !== 'visible') return;
-  const before = JSON.stringify(EV.map((e) => [e.id, e.meet_date, e.title, e.meet_time, e.place, e.offices]));
+  const sig = () => JSON.stringify([EV.map((e) => [e.id, e.meet_date, e.title, e.meet_time, e.place, e.offices]), CH.map((c) => [c.id, c.hol_date, c.name])]);
+  const before = sig();
   if (!(await loadAll())) return;
   const a = document.activeElement;
-  if (JSON.stringify(EV.map((e) => [e.id, e.meet_date, e.title, e.meet_time, e.place, e.offices])) !== before && !(a && a.closest && a.closest('#f'))) render();
+  if (sig() !== before && !(a && a.closest && a.closest('#f'))) render();
 }
 (async function init() {
+  fetch('data/holidays.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((j) => { applyHolidays(j); if (me) render(); }).catch(() => { /* 기본값 사용 */ });
   fetch('data/members.json', { cache: 'no-cache' }).then((r) => r.json()).then((list) => {
     members = list.map((m) => { m.id = idOf(m.code); m.staff = m.staff || {}; ROLES.forEach((r) => { m.staff[r] = m.staff[r] || []; }); return m; });
     RM = {}; members.forEach((m) => { RM[m.id] = m; });

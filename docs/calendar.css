@@ -39,12 +39,17 @@ a{color:var(--accent)}
 .row{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
 h1{font-family:'Hahmlet',var(--font-name);font-weight:800;font-size:30px;letter-spacing:-.025em;line-height:1;margin:0;white-space:nowrap}
 @media (max-width:600px){h1{font-size:25px}}
-.tools{display:flex;align-items:center;gap:10px}
+.tools{display:flex;align-items:center;gap:10px;margin-left:auto}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;background:var(--surface);padding:2px}
 .seg button{border:0;background:transparent;padding:6px 16px;border-radius:999px;font-size:13.5px;color:var(--muted);min-height:34px}
 .seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);font-weight:500}
 .who{display:inline-flex;align-items:center;border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:7px 12px;font-size:13px;color:var(--ink);text-decoration:none;white-space:nowrap;max-width:12em;overflow:hidden;text-overflow:ellipsis}
 .who:hover{border-color:var(--accent)}
+.mestk{display:flex;flex-direction:column;align-items:stretch;gap:6px}
+.mestk .who{max-width:none;justify-content:center}
+.hbtn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:7px 12px;font-size:13px;white-space:nowrap}
+.hbtn:hover{border-color:var(--accent)}
+@media(max-width:760px){#printBtn{display:none!important}}
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
 .tabs button{border:0;background:none;padding:10px 14px;min-height:44px;font-size:15px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
@@ -71,6 +76,8 @@ h1{font-family:'Hahmlet',var(--font-name);font-weight:800;font-size:30px;letter-
 .cal{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .nav{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line)}
 .nav h2{margin:0;font-size:22px;font-weight:600;flex:1;font-variant-numeric:tabular-nums}
+.nav h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nav .ts{display:none}
 .nav h2 small{font-size:14px;color:var(--muted);font-weight:400;margin-left:8px}
 .ib{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font-size:20px;line-height:1}
 .tb{height:44px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font-size:13px;padding:0 12px}
@@ -135,6 +142,9 @@ h1{font-family:'Hahmlet',var(--font-name);font-weight:800;font-size:30px;letter-
   .wc:last-child{border-bottom:0}
   .wh{flex-direction:column;justify-content:flex-start;align-items:center;gap:0;border-bottom:0;border-right:1px solid var(--line);width:64px;flex:none;padding:8px 4px;height:auto;overflow:visible}
   .nav h2{white-space:nowrap;font-size:17px}
+  .nav .tl{display:none}.nav .ts{display:inline}
+  .nav{gap:6px;padding:10px}
+  .nav .tb{padding:0 10px}
   .nav h2 small{display:none}
   .wh .hn{text-align:center;font-size:10.5px}
   .wl{padding:8px}
@@ -300,3 +310,14 @@ td.dd{color:var(--hol);font-weight:600;white-space:nowrap}
   .we .wo .pty{font-size:7pt}
   .pty{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+@media(max-width:380px){.nav h2{font-size:15px}.nav .tb{padding:0 8px;font-size:12.5px}.nav{gap:5px;padding:8px}}
+
+/* 휴일 직접 추가 */
+.tg.cu{background:var(--chip);color:var(--accent);font-weight:600}
+.cby{display:block;color:var(--muted);font-size:12px}
+tr.cr td .ab{width:32px;height:32px;margin:-6px -6px -6px 4px;vertical-align:middle}
+.cnt2{font-size:12px;color:var(--muted);font-weight:400;margin-left:6px}
+.hf{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:8px;margin:0;padding:0;border:0}
+.hf .go{grid-column:1/-1}
+.lv>.pn{display:flex;flex-direction:column;gap:16px}
+@media(max-width:959px){.lv>.pn{display:contents}.lv .hadd{order:-1}}
