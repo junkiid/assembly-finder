@@ -1,6 +1,25 @@
 {
  "entries": [
   {
+   "date": "2026-12-19",
+   "events": [
+    {
+     "code": "1S05899F",
+     "name": "채현일",
+     "person": "박민정",
+     "role": "비서",
+     "type": "staff_added"
+    },
+    {
+     "code": "QHL3248U",
+     "name": "김남국",
+     "person": "이환희",
+     "role": "비서",
+     "type": "staff_added"
+    }
+   ]
+  },
+  {
    "date": "2026-12-18",
    "events": [
     {
