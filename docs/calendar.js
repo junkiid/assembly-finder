@@ -135,7 +135,7 @@ function day() {
     + (tableOk ? '<form id="f">' + (ed ? '<p class="edh w">일정 고치는 중</p>' : '')
       + '<label class="w">일정<input id="f-title" required maxlength="200" placeholder="예: 오찬 미팅" value="' + esc(dr.title || '') + '"></label>'
       + (ed ? '<label>날짜<input id="f-date" type="date" value="' + esc(dr.date || k) + '"></label>' : '')
-      + '<label class="' + (ed ? '' : 'w') + '">시간<input id="f-time" type="time" value="' + esc(dr.time || '') + '"></label>'
+      + '<div class="' + (ed ? 'tm' : 'tm w') + '"><span>시간</span>' + timePick(dr.time || '') + '</div>'
       + '<div class="pk">의원실 · 사람<input id="f-q" autocomplete="off" placeholder="' + (members.length ? '의원·보좌진 이름, 지역, 정당으로 찾기' : '명단 불러오는 중…') + '"><ul class="res" id="res"></ul></div>'
       + (dr.offs || []).map(ofcBox).join('')
       + '<label class="w">장소 · 메모<input id="f-place" maxlength="200" placeholder="예: 여의도 ○○식당" value="' + esc(dr.place || '') + '"></label>'
@@ -143,6 +143,15 @@ function day() {
         : '<button class="go"' + (busy ? ' disabled' : '') + '>' + lbl(k).split(' (')[0] + '에 추가</button>')
       + '</form>' : '')
     + '</div>';
+}
+
+/* 시간: 24시간제, 분은 10분 단위 (예전에 넣은 10분 단위가 아닌 값은 그대로 보여 줌) */
+function timePick(t) {
+  const [hh, mm] = /^\d{2}:\d{2}$/.test(t) ? t.split(':') : ['', '00'];
+  const hs = ['<option value=""' + (hh ? '' : ' selected') + '>시간 없음</option>'].concat(Array.from({ length: 24 }, (_, i) => { const v = pad(i); return '<option value="' + v + '"' + (v === hh ? ' selected' : '') + '>' + v + '시</option>'; }));
+  const ms = ['00', '10', '20', '30', '40', '50']; if (ms.indexOf(mm) < 0) ms.push(mm); ms.sort();
+  return '<div class="tsel"><select id="f-hh" aria-label="시">' + hs.join('') + '</select><select id="f-mm" aria-label="분"' + (hh ? '' : ' disabled') + '>'
+    + ms.map((v) => '<option value="' + v + '"' + (v === mm ? ' selected' : '') + '>' + v + '분</option>').join('') + '</select></div>';
 }
 
 /* 의원실 찾기 · 만난 사람 체크 */
@@ -171,7 +180,8 @@ function ofcBox(o) {
 function syncDraft() {
   const g = (id) => { const x = document.getElementById(id); return x ? x.value : null; };
   const d = S.draft || (S.draft = {});
-  ['title', 'time', 'place', 'date'].forEach((f) => { const v = g('f-' + f); if (v !== null) d[f] = v; });
+  ['title', 'place', 'date'].forEach((f) => { const v = g('f-' + f); if (v !== null) d[f] = v; });
+  const hh = g('f-hh'); if (hh !== null) d.time = hh ? hh + ':' + (g('f-mm') || '00') : '';
 }
 
 /* ---------- 주간 ---------- */
@@ -400,7 +410,10 @@ app.addEventListener('input', (e) => {
   if (t.closest('#f') && t.type !== 'checkbox') syncDraft();
 });
 app.addEventListener('change', (e) => {
-  const t = e.target; if (!t.dataset.p) return;
+  const t = e.target;
+  if (t.id === 'f-hh') { const mmSel = $('#f-mm'); if (mmSel) mmSel.disabled = !t.value; syncDraft(); return; }
+  if (t.id === 'f-mm') { syncDraft(); return; }
+  if (!t.dataset.p) return;
   const o = (S.draft.offs || []).find((x) => x.c === t.dataset.o); if (!o) return;
   o.met = o.met.filter((x) => x.k !== t.dataset.p);
   if (t.checked) o.met.push({ k: t.dataset.p, n: t.dataset.n, r: t.dataset.r });

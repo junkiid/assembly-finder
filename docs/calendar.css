@@ -182,7 +182,12 @@ form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;marg
 form .w{grid-column:1/-1}
 form label,.pk{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
 .pk{grid-column:1/-1}
-input{font-size:16px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+input,select{font-size:16px;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.tm{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.tm.w{grid-column:1/-1}
+.tsel{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:6px}
+.tsel select{color:var(--ink);font-variant-numeric:tabular-nums}
+.tsel select:disabled{opacity:.5}
 .edh{margin:0;font-size:13px;font-weight:600;color:var(--accent)}
 .go{grid-column:1/-1;min-height:46px;border:0;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-weight:600}
 .go:disabled{opacity:.6}
