@@ -33,6 +33,7 @@ const isAdmin = () => !!(me && admins.has(me.uid));
 const adminMode = () => isAdmin() && adminOn;
 let phones = {}, regs = {}, phonesOk = true, editPhoneKey = '', importState = null;
 // 팀 메모: 의원실(의원 코드)별로 팀원 모두가 보는 메모. 로그인했을 때만 불러오고 이 브라우저에 저장하지 않는다
+let meetings = [], mtOk = false;   // 일정표(calendar.html)의 만남 기록: 의원실 화면 맨 아래 '만난 기록'
 let teamMemos = {}, tmOk = false, tmEdit = null, tmOpen = new Set();   // tmEdit: { code, id(수정할 메모, 새 메모는 0) }   // 전화번호는 로그인했을 때만 불러오고, 이 브라우저에 저장하지 않는다
 let pending = 0, queue = Promise.resolve();
 const memoTimers = {};
@@ -321,6 +322,27 @@ function tmTag(hits, text) {
     snip = esc(r.agenda) + ' <span class="units">— ' + (i >= 0 ? (i > 12 ? '…' : '') + hl(b.slice(Math.max(0, i - 12), i + text.length + 24), text) + (i + text.length + 24 < b.length ? '…' : '') : esc(b.slice(0, 30)) + '…') + '</span>'; }
   return '<div class="sub tline"><span class="units">팀 메모</span> ' + esc(dotDate(r.memo_date)) + ' ' + snip + (hits.length > 1 ? ' <span class="units">외 ' + (hits.length - 1) + '건</span>' : '') + '</div>';
 }
+/* ---------- 만난 기록 (일정표에서 이 의원실을 고르고 체크한 사람) ---------- */
+const mdShort = (d) => { const p = String(d || '').split('-'); return p.length === 3 ? Number(p[1]) + '.' + Number(p[2]) : ''; };
+function meetSection(m) {
+  if (!sb || !me || !mtOk) return '';
+  const mine = mode !== 'team';
+  const list = meetings.filter((e) => (!mine || e.user_id === me.uid) && (e.offices || []).some((o) => o.c === m.id));
+  const calLink = (d, t) => '<a class="mrd" href="calendar.html?d=' + esc(d) + '">' + esc(t || mdShort(d)) + '</a>';
+  const head = '<h4>만난 기록 <span class="count">' + (mine ? '내 기록' : '팀 전체') + '</span></h4>';
+  if (!list.length) return '<section class="sec mrec">' + head + '<p class="empty">아직 만난 기록이 없습니다. <a href="calendar.html">일정표</a>에서 이 의원실을 고르고 만난 사람을 체크하면 여기에 모입니다.</p></section>';
+  const dates = list.map((e) => e.meet_date).sort(), last = dates[dates.length - 1];
+  const P = {};
+  list.forEach((e) => (e.offices || []).filter((o) => o.c === m.id).forEach((o) => (o.met || []).forEach((p) => {
+    const x = P[p.k] || (P[p.k] = { k: p.k, n: p.n, r: p.r, dates: [] }); x.dates.push(e.meet_date);
+  })));
+  const ppl = Object.values(P).map((x) => { x.dates.sort(); return x; }).sort((a, b) => b.dates.length - a.dates.length || (a.dates[a.dates.length - 1] < b.dates[b.dates.length - 1] ? 1 : -1));
+  const rows = ppl.map((x) => '<li><span class="mrn">' + esc(x.n) + '</span><small>' + esc(x.r) + '</small><span class="mrx">' + x.dates.length + '회 · ' + x.dates.map((d) => calLink(d)).join(', ') + '</span></li>').join('');
+  return '<section class="sec mrec">' + head
+    + '<p class="mrsum"><b>' + list.length + '회</b> 만남 · 최근 ' + calLink(last) + '</p>'
+    + (rows ? '<ul class="mrl">' + rows + '</ul>' : '<p class="empty">만남은 있지만 체크한 사람이 없습니다.</p>')
+    + '<p class="hint" style="margin:8px 0 0">' + (mine ? '개인 모드라 내 기록만 보입니다. 팀 모드로 바꾸면 팀원 기록도 함께 보입니다. ' : '') + '날짜를 누르면 일정표의 그날로 갑니다.</p></section>';
+}
 function teamMemoSection(m) {
   if (!sb) return '';
   if (!me) return '<section class="sec tmemo"><h4><span class="tmtoggle off">팀 메모</span></h4><p class="empty">로그인하면 이 의원실의 팀 메모를 보고 쓸 수 있습니다.</p></section>';
@@ -526,10 +548,11 @@ async function runImport() {
   renderAuth(); render(true);
 }
 const sig = () => JSON.stringify([[...myMarks].sort(), othersMarks.map((r) => r.user_id + '|' + r.key).sort(), profiles, Object.keys(phones).map((k) => k + '|' + phones[k].phone).sort(), Object.keys(regs).map((k) => k + '|' + regs[k].map((r) => r.uid + r.phone).sort().join(',')).sort(),
-  Object.keys(teamMemos).map((k) => k + '|' + teamMemos[k].map((r) => r.id + '@' + r.updated_at).sort().join(',')).sort()]);
+  Object.keys(teamMemos).map((k) => k + '|' + teamMemos[k].map((r) => r.id + '@' + r.updated_at).sort().join(',')).sort(),
+  meetings.map((e) => e.id + '@' + e.meet_date + JSON.stringify(e.offices)).sort()]);
 
 async function loadRemote() {
-  const [pr, mk, mm, ph, rg, ad, tm] = await Promise.all([
+  const [pr, mk, mm, ph, rg, ad, tm, mt] = await Promise.all([
     sb.from('profiles').select('user_id,name'),
     sb.from('marks').select('user_id,key,created_at'),
     sb.from('memos').select('key,memo').eq('user_id', me.uid),
@@ -537,6 +560,7 @@ async function loadRemote() {
     sb.from('phone_regs').select('key,user_id,phone,at'),
     sb.from('admins').select('user_id'),
     sb.from('team_memos').select('id,member_code,memo_date,agenda,body,created_by,created_at,updated_by,updated_at'),
+    sb.from('meetings').select('id,user_id,meet_date,title,offices'),
   ]);
   const err = pr.error || mk.error || mm.error;
   if (err) { setStatus('팀 데이터를 불러오지 못했습니다: ' + err.message, true); return false; }
@@ -546,6 +570,8 @@ async function loadRemote() {
   if (!ph.error) ph.data.forEach((r) => { phones[r.key] = { phone: r.phone, by: r.updated_by, at: r.updated_at }; });
   admins = new Set(ad && !ad.error ? ad.data.map((r) => r.user_id) : []);
   // 팀 메모 표가 아직 없으면(SQL 미실행) 팀 메모 기능만 숨긴다
+  // 일정표 표가 아직 없으면 만난 기록만 숨긴다
+  mtOk = !!mt && !mt.error; meetings = mtOk ? mt.data || [] : [];
   tmOk = !!tm && !tm.error; teamMemos = {};
   if (tmOk) tm.data.forEach((r) => { (teamMemos[r.member_code] = teamMemos[r.member_code] || []).push(r); });
   markAt = {}; mk.data.forEach((r) => { if (r.created_at) markAt[r.user_id + '|' + r.key] = r.created_at; });
@@ -610,7 +636,7 @@ async function onSession(session) {
   inited = true;
   if (!uid) {
     const wasIn = !!me;
-    me = null; othersMarks = []; profiles = {}; phones = {}; regs = {}; teamMemos = {}; tmOk = false; tmEdit = null; tmOpen = new Set(); admins = new Set(); adminOn = false; editPhoneKey = ''; importState = null;
+    me = null; meetings = []; mtOk = false; othersMarks = []; profiles = {}; phones = {}; regs = {}; teamMemos = {}; tmOk = false; tmEdit = null; tmOpen = new Set(); admins = new Set(); adminOn = false; editPhoneKey = ''; importState = null;
     if (wasIn) useLocalCache();
     rebuildKmap();
     if (mode === 'team') mode = 'personal';
@@ -922,7 +948,7 @@ function renderMember(m, keep) {
     + '<dl class="facts"><div><dt>정당</dt><dd>' + (m.party ? pty(m.party) : '-') + '</dd></div>'
     + districtFact(m) + termsFact(m) + fact('사무실', m.office) + fact('직책', m.role) + assemblyLink(m) + '</dl></div>' + districtPanel(m) + teamMemoSection(m)
     + '<section class="sec"><h4>소속 위원회 <span class="count">' + m.committees.length + '곳</span></h4>' + cm + '</section>'
-    + sections
+    + sections + meetSection(m)
     + '<p class="hint">☆는 내가 아는 의원·보좌진 표시입니다. 이름을 누르면 그 이름으로 전체 의원실을 검색합니다. 이름만으로는 같은 사람인지 구분할 수 없습니다.</p></article>';
   if (!keep) window.scrollTo(0, 0);
 }

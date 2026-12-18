@@ -435,3 +435,13 @@ header h1.brand .ttl{font-family:'Hahmlet',var(--font-name);font-weight:800;font
 @media (max-width:760px){header{position:relative}header .calbtn{position:absolute;top:2px;right:0}}
 @media (max-width:600px){header .calbtn{padding:6px 10px;font-size:12.5px}}
 @media (max-width:370px){header .calbtn{font-size:0;gap:0;padding:8px 10px}header .calbtn svg{width:16px;height:16px}}
+
+/* 만난 기록 (의원실 화면 맨 아래, 일정표와 같은 모양) */
+.mrec .mrsum{margin:0 0 8px;font-size:13px;color:var(--muted)}
+.mrec .mrsum b{color:var(--accent);font-size:15px}
+.mrl{list-style:none;margin:0;padding:0}
+.mrl li{display:flex;gap:8px;align-items:baseline;padding:8px 0;border-top:1px solid var(--line);font-size:15px}
+.mrl li small{color:var(--muted);font-size:12px}
+.mrl .mrx{margin-left:auto;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;text-align:right}
+.mrd{color:inherit;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.mrd:hover{color:var(--accent)}

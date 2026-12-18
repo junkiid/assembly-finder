@@ -63,8 +63,10 @@ let sb = null, me = null, profiles = {}, EV = [], tableOk = true, busy = false;
 let RM = {}, members = [];
 let mode = lsGet('af-mode') === 'team' ? 'team' : 'personal';
 const t0 = todayK(), [ty, tm] = parts(t0);
+// 앱 의원실 화면의 날짜 링크(calendar.html?d=YYYY-MM-DD)로 들어오면 그날을 연다
+const qd = (() => { try { const d = new URLSearchParams(location.search).get('d') || ''; return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : ''; } catch (e) { return ''; } })();
 const VIEWS = ['month', 'week', 'year', 'holidays', 'people'];
-const S = { printing: false, view: 'month', y: ty, m: tm, sel: t0, draft: {}, edit: null, nq: '' };
+const S = { printing: false, view: 'month', y: qd ? parts(qd)[0] : ty, m: qd ? parts(qd)[1] : tm, sel: qd || t0, draft: {}, edit: null, nq: '' };
 let lastDel = null, toastTimer = 0;
 const app = $('#app');
 
