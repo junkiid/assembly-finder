@@ -9,7 +9,9 @@
 <link rel="icon" type="image/png" href="icon-512.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600&family=Noto+Serif+KR:wght@600;700&display=swap">
-<link rel="stylesheet" href="calendar.css?v=20261218a">
+<!-- 제목 전용 글꼴: 메인과 같은 Hahmlet, 제목 글자만 받아 온다 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@800&display=swap&text=%EB%84%A4%ED%8A%B8%EC%9B%8C%ED%81%AC%EC%9D%BC%EC%A0%95%ED%91%9C">
+<link rel="stylesheet" href="calendar.css?v=20261218b">
 </head>
 <body>
 <div class="wrap">
@@ -22,11 +24,12 @@
           <button type="button" id="mPersonal" aria-pressed="true">개인</button>
           <button type="button" id="mTeam" aria-pressed="false">팀</button>
         </div>
-        <span class="who" id="who"></span>
+        <a class="who" id="who" href="./" title="국회 네트워크 관리로 돌아가기"></a>
       </div>
     </div>
     <nav class="tabs" id="tabs" role="tablist" hidden>
       <button role="tab" data-v="month" aria-selected="true">월간</button>
+      <button role="tab" data-v="week" aria-selected="false">주간</button>
       <button role="tab" data-v="year" aria-selected="false">연간</button>
       <button role="tab" data-v="holidays" aria-selected="false">공휴일</button>
       <button role="tab" data-v="people" aria-selected="false">만난 사람</button>
@@ -39,6 +42,6 @@
 <div class="toast" id="toast" hidden><span id="toastMsg"></span><button type="button" id="undo">되돌리기</button></div>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="calendar.js?v=20261218a"></script>
+<script src="calendar.js?v=20261218b"></script>
 </body>
 </html>

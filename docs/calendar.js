@@ -37,6 +37,7 @@ const wk = (k) => { const [y, m, d] = parts(k); return new Date(y, m - 1, d).get
 const dim = (y, m) => new Date(y, m, 0).getDate();
 const lbl = (k) => { const [, m, d] = parts(k); return m + '월 ' + d + '일 (' + WD[wk(k)] + ')'; };
 const md = (k) => { const [, m, d] = parts(k); return m + '.' + d; };
+const addDays = (k, n) => { const [y, m, d] = parts(k), t = new Date(y, m - 1, d + n); return ymd(t.getFullYear(), t.getMonth() + 1, t.getDate()); };
 const todayK = () => { const t = new Date(); return ymd(t.getFullYear(), t.getMonth() + 1, t.getDate()); };
 
 /* ---------- 상태 ---------- */
@@ -44,8 +45,8 @@ let sb = null, me = null, profiles = {}, EV = [], tableOk = true, busy = false;
 let RM = {}, members = [];
 let mode = lsGet('af-mode') === 'team' ? 'team' : 'personal';
 const t0 = todayK(), [ty, tm] = parts(t0);
-const VIEWS = ['month', 'year', 'holidays', 'people'];
-const S = { view: 'month', y: ty, m: tm, sel: t0, draft: {}, edit: null, nq: '' };
+const VIEWS = ['month', 'week', 'year', 'holidays', 'people'];
+const S = { printing: false, view: 'month', y: ty, m: tm, sel: t0, draft: {}, edit: null, nq: '' };
 let lastDel = null, toastTimer = 0;
 const app = $('#app');
 
@@ -57,6 +58,18 @@ const partyOf = (c) => (RM[c] ? RM[c].party : '');
 const dotC = (e) => { const o = (e.offices || [])[0], p = o && PARTY[partyOf(o.c)]; return p ? p[1] : 'var(--ink)'; };
 function setStatus(t, err) { const s = $('#status'); s.textContent = t || ''; s.className = 'status' + (err ? ' err' : ''); }
 
+/* ---------- 인쇄 (A4 가로 한 장) ---------- */
+const PRINT_ICON = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M4 1.5h8v3.25H4zM2.75 5.75h10.5A1.75 1.75 0 0 1 15 7.5v4.25h-2.5V14.5h-9v-2.75H1V7.5a1.75 1.75 0 0 1 1.75-1.75zM5 10v3h6v-3zm7.25-2.75a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5z"/></svg>';
+const printBtn = () => '<button class="tb pbtn" data-print="1" aria-label="인쇄하거나 PDF로 저장">' + PRINT_ICON + '<span>인쇄 · PDF</span></button>';
+const pad2 = (t) => (t < 10 ? '0' : '') + t;
+function printHead(title) {
+  const t = new Date();
+  return '<div class="ptitle"><b>' + esc(title) + '</b><span>' + (mode === 'team' ? '팀 전체 일정' : esc(profiles[me.uid] || '내') + ' 일정') + ' · 출력 ' + t.getFullYear() + '.' + (t.getMonth() + 1) + '.' + t.getDate() + ' ' + pad2(t.getHours()) + ':' + pad2(t.getMinutes()) + '</span></div>';
+}
+function doPrint() { S.printing = true; render(); setTimeout(() => { try { window.print(); } catch (e) { /* 인쇄 불가 환경 */ } }, 60); }
+window.addEventListener('beforeprint', () => { if (!S.printing && me && (S.view === 'month' || S.view === 'week')) { S.printing = true; render(); } });
+window.addEventListener('afterprint', () => { if (S.printing) { S.printing = false; render(); } });
+
 /* ---------- 월간 ---------- */
 function month() {
   const { y, m } = S, f = new Date(y, m - 1, 1).getDay(), n = dim(y, m), tk = todayK();
@@ -65,17 +78,20 @@ function month() {
   for (let d = 1; d <= n; d++) {
     const k = ymd(y, m, d), h = HOL[k], w = wk(k), es = evOn(k);
     const cls = ['c', w === 0 && 'sun', w === 6 && 'sat', h && 'hol', k === tk && 'today', S.sel === k && 'sel'].filter(Boolean).join(' ');
-    const chips = es.slice(0, 2).map((e) => '<span class="ch' + (mine(e) ? '' : ' o') + '" style="--k:' + dotC(e) + '"><i></i><b>' + esc(e.title) + '</b></span>').join('')
-      + (es.length > 2 ? '<span class="more">+' + (es.length - 2) + '</span>' : '');
+    const chips = S.printing
+      ? es.map((e) => '<span class="ch pr" style="--k:' + dotC(e) + '"><i></i><b>' + (e.meet_time ? '<em>' + esc(e.meet_time) + '</em> ' : '') + esc(e.title)
+        + ((e.offices || []).length ? ' <small>· ' + esc(e.offices.map((o) => o.n).join(', ')) + '</small>' : '') + (mode === 'team' && !mine(e) ? ' <small>(' + esc(whoName(e.user_id)) + ')</small>' : '') + '</b></span>').join('')
+      : es.slice(0, 2).map((e) => '<span class="ch' + (mine(e) ? '' : ' o') + '" style="--k:' + dotC(e) + '"><i></i><b>' + esc(e.title) + '</b></span>').join('')
+        + (es.length > 2 ? '<span class="more">+' + (es.length - 2) + '</span>' : '');
     cells += '<button class="' + cls + '" data-d="' + k + '" aria-label="' + lbl(k) + (h ? ' ' + esc(h[1]) : '') + (es.length ? ' 일정 ' + es.length + '건' : '') + '"><span class="n">' + d + '</span>'
       + (h ? '<span class="hn">' + esc(holShort(h)) + '</span>' : '') + '<span class="ev">' + chips + '</span></button>';
   }
   for (let i = 0; i < (7 - (f + n) % 7) % 7; i++) cells += '<div class="c x"></div>';
   const mh = HOL_LIST.filter((h) => h[0].slice(0, 7) === y + '-' + pad(m));
-  return '<div class="mv"><section class="cal">'
+  return '<div class="mv"><section class="cal">' + printHead(y + '년 ' + m + '월 일정표')
     + '<div class="nav"><button class="ib" data-step="-1" aria-label="이전 달">‹</button><h2>' + m + '월<small>' + y + '</small></h2>'
-    + (S.y === ty && S.m === tm ? '' : '<button class="tb" data-today="1">오늘</button>') + '<button class="ib" data-step="1" aria-label="다음 달">›</button></div>'
-    + '<div class="wd">' + [...WD].map((w) => '<span>' + w + '</span>').join('') + '</div><div class="gr">' + cells + '</div></section>'
+    + (S.y === ty && S.m === tm ? '' : '<button class="tb" data-today="1">오늘</button>') + printBtn() + '<button class="ib" data-step="1" aria-label="다음 달">›</button></div>'
+    + '<div class="wd">' + [...WD].map((w) => '<span>' + w + '</span>').join('') + '</div><div class="gr" style="--rows:' + Math.ceil((f + n) / 7) + '">' + cells + '</div></section>'
     + '<aside class="pn">' + day() + '<div class="box"><h4>' + m + '월 공휴일</h4>'
     + (mh.length ? '<ul class="hl">' + mh.map((h) => '<li><span class="d">' + md(h[0]) + ' ' + WD[wk(h[0])] + '</span>' + esc(holName(h)) + '</li>').join('') + '</ul>' : '<p class="empty" style="margin:0">' + (y === 2027 || (y === 2026 && m === 12) ? '이번 달은 공휴일이 없어요.' : '이 달의 공휴일 정보는 아직 넣지 않았어요.') + '</p>')
     + '</div></aside></div>';
@@ -137,6 +153,32 @@ function syncDraft() {
   const g = (id) => { const x = document.getElementById(id); return x ? x.value : null; };
   const d = S.draft || (S.draft = {});
   ['title', 'time', 'place', 'date'].forEach((f) => { const v = g('f-' + f); if (v !== null) d[f] = v; });
+}
+
+/* ---------- 주간 ---------- */
+function week() {
+  const st = addDays(S.sel, -wk(S.sel)), days = Array.from({ length: 7 }, (_, i) => addDays(st, i)), tk = todayK(), en = days[6];
+  const [, sm, sd] = parts(st), [, em, ed] = parts(en);
+  const title = sm + '월 ' + sd + '일 – ' + (em !== sm ? em + '월 ' : '') + ed + '일';
+  const cols = days.map((k) => {
+    const h = HOL[k], w = wk(k), es = evOn(k), [, , d] = parts(k);
+    const cards = es.map((e) => {
+      const own = mine(e);
+      return '<button type="button" class="we' + (own ? '' : ' o') + (S.edit === e.id ? ' on' : '') + '" style="--k:' + dotC(e) + '" ' + (own ? 'data-edit="' + e.id + '"' : 'data-d="' + k + '"') + '>'
+        + '<span class="wt">' + esc(e.meet_time || '종일') + (mode === 'team' ? ' · ' + esc(whoName(e.user_id)) : '') + '</span><b>' + esc(e.title) + '</b>'
+        + (e.offices || []).map((o) => '<span class="wo">' + esc(o.n) + ' 의원실' + pty(partyOf(o.c)) + '</span>'
+          + (o.met && o.met.length ? '<span class="wp">' + o.met.map((p) => esc(p.n)).join(', ') + '</span>' : '')).join('')
+        + (e.place ? '<span class="wp">' + esc(e.place) + '</span>' : '') + '</button>';
+    }).join('');
+    const cls = ['wc', w === 0 && 'sun', w === 6 && 'sat', h && 'hol', k === tk && 'today', S.sel === k && 'sel'].filter(Boolean).join(' ');
+    return '<div class="' + cls + '"><button type="button" class="wh" data-d="' + k + '" aria-label="' + lbl(k) + '"><span class="wd1">' + WD[w] + '</span><span class="n">' + d + '</span>'
+      + (h ? '<span class="hn">' + esc(holShort(h)) + '</span>' : '') + '</button><div class="wl">' + (cards || '<button type="button" class="wadd" data-d="' + k + '" aria-label="' + lbl(k) + ' 일정 추가">+</button>') + '</div></div>';
+  }).join('');
+  const isThis = days.indexOf(tk) >= 0;
+  return '<div class="mv"><section class="cal">' + printHead(parts(st)[0] + '년 ' + title + ' 주간 일정표')
+    + '<div class="nav"><button class="ib" data-wstep="-7" aria-label="이전 주">‹</button><h2>' + title + '<small>' + parts(st)[0] + '</small></h2>'
+    + (isThis ? '' : '<button class="tb" data-today="1">이번 주</button>') + printBtn() + '<button class="ib" data-wstep="7" aria-label="다음 주">›</button></div>'
+    + '<div class="wk">' + cols + '</div></section><aside class="pn">' + day() + '</aside></div>';
 }
 
 /* ---------- 연간 ---------- */
@@ -214,7 +256,7 @@ function render() {
   $('#who').textContent = profiles[me.uid] || me.email || '';
   $('#mPersonal').setAttribute('aria-pressed', mode === 'personal'); $('#mTeam').setAttribute('aria-pressed', mode === 'team');
   document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.v === S.view));
-  app.innerHTML = S.view === 'year' ? year() : S.view === 'holidays' ? holidays() : S.view === 'people' ? people() : month();
+  app.innerHTML = S.view === 'week' ? week() : S.view === 'year' ? year() : S.view === 'holidays' ? holidays() : S.view === 'people' ? people() : month();
 }
 const go = (v) => { const h = v === 'month' ? '' : '#' + v; if (location.hash !== h) { if (h) location.hash = h; else history.pushState(null, '', location.pathname); } render(); };
 function setYM(y, m) { if (m < 1) { y--; m = 12; } if (m > 12) { y++; m = 1; } S.y = y; S.m = m; if (S.sel.slice(0, 7) !== y + '-' + pad(m)) S.sel = ymd(y, m, 1); S.edit = null; S.draft = {}; render(); }
@@ -269,17 +311,20 @@ $('#undo').addEventListener('click', undoDel);
 window.addEventListener('hashchange', render);
 window.addEventListener('popstate', render);
 app.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-d],[data-step],[data-today],[data-ystep],[data-go],[data-del],[data-edit],[data-cancel],[data-pick],[data-rmo],[data-jump]');
+  const t = e.target.closest('[data-print],[data-d],[data-wstep],[data-step],[data-today],[data-ystep],[data-go],[data-del],[data-edit],[data-cancel],[data-pick],[data-rmo],[data-jump]');
   if (!t) return;
   const ds = t.dataset;
-  if (ds.d) { if (S.edit) { S.edit = null; S.draft = {}; } S.sel = ds.d; render(); if (innerWidth < 960) { const p = app.querySelector('.pn'); if (p) p.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
+  if (ds.print) { doPrint(); return; }
+  if (ds.d) { if (S.edit) { S.edit = null; S.draft = {}; } S.sel = ds.d; [S.y, S.m] = parts(ds.d); render(); if (innerWidth < 960) { const p = app.querySelector('.pn'); if (p) p.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
+  else if (ds.wstep) { S.sel = addDays(S.sel, Number(ds.wstep)); [S.y, S.m] = parts(S.sel); S.edit = null; S.draft = {}; render(); }
   else if (ds.step) setYM(S.y, S.m + Number(ds.step));
-  else if (ds.today) { S.sel = todayK(); setYM(ty, tm); }
+  else if (ds.today) { setYM(ty, tm); S.sel = todayK(); render(); }
   else if (ds.ystep) { S.y += Number(ds.ystep); render(); }
   else if (ds.go) { setYM(S.y, Number(ds.go)); go('month'); }
   else if (ds.del) removeEv(Number(ds.del));
   else if (ds.edit) {
     const x = EV.find((y) => y.id === Number(ds.edit)); if (!x || !mine(x)) return;
+    S.sel = x.meet_date; [S.y, S.m] = parts(x.meet_date);
     S.edit = x.id; S.draft = { title: x.title, time: x.meet_time || '', place: x.place || '', date: x.meet_date, offs: clean(x.offices) };
     render(); const f = $('#f-title'); if (f) { f.focus(); f.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
   }
@@ -306,7 +351,8 @@ app.addEventListener('change', (e) => {
 });
 app.addEventListener('submit', (e) => { e.preventDefault(); saveForm(); });
 document.addEventListener('keydown', (e) => {
-  if (S.view !== 'month' || !me || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  if ((S.view !== 'month' && S.view !== 'week') || !me || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  if (S.view === 'week' && /Arrow(Left|Right)/.test(e.key)) { S.sel = addDays(S.sel, e.key === 'ArrowLeft' ? -7 : 7); [S.y, S.m] = parts(S.sel); render(); return; }
   if (e.key === 'ArrowLeft') setYM(S.y, S.m - 1);
   if (e.key === 'ArrowRight') setYM(S.y, S.m + 1);
 });
