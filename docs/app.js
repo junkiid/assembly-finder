@@ -1362,6 +1362,8 @@ function alertHtml() {
     + list.slice(0, cap).map((x) => { const [tag, tx] = evView(x.e); return '<li><span class="kadate">' + esc(x.date.slice(5).replace('-', '.')) + '</span><span class="tag">' + tag + '</span><span class="tx">' + tx + '</span></li>'; }).join('')
     + '</ul>' + (list.length > cap ? '<button type="button" class="kamore" data-openchg="1">외 ' + (list.length - cap) + '건 더 · 변동 안내에서 보기</button>' : '') + '</section>';
 }
+/* 변동 안내로 이동: 명단 맨 아래(휴대폰은 2만px 넘게)라 부드럽게 길게 내려가면 도중에 멈출 수 있어 바로 이동한다 */
+function goChanges() { const el = document.getElementById('changes'); if (el) el.scrollIntoView({ block: 'start' }); }
 let observer = null;
 function watchChanges() {
   if (observer) { observer.disconnect(); observer = null; }
@@ -1391,7 +1393,7 @@ function toList() { if (location.hash) location.hash = ''; else render(); }
 // '변동 안내' 버튼: 누르면 인력 변동 안내가 나타나고, 다시 누르면 숨겨진다 (보고 싶을 때만 보기)
 $('#chgLink').addEventListener('click', () => {
   showChanges = !showChanges; render(true);
-  if (showChanges) { const el = document.getElementById('changes'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  if (showChanges) { goChanges(); }
 });
 // 제목을 누르면 어디서든 메인 화면으로 (검색어·필터도 처음 상태로)
 $('#homeLink').addEventListener('click', (e) => {
@@ -1470,7 +1472,7 @@ $('#view').addEventListener('click', (e) => {
   if (e.target.closest('[data-openchg]')) {
     if (changes.length) lsSet(kseenKey(), changes[0].date);
     showChanges = true; chgOnly = true; render(true);
-    const el = document.getElementById('changes'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return;
+    goChanges(); return;
   }
   const pe = e.target.closest('[data-phone-edit]');
   if (pe) { editPhoneKey = pe.getAttribute('data-phone-edit'); render(true); const i = document.querySelector('.phoneedit input'); if (i) { i.focus({ preventScroll: true }); i.select(); } return; }
