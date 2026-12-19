@@ -1,6 +1,18 @@
 {
  "entries": [
   {
+   "date": "2026-12-20",
+   "events": [
+    {
+     "code": "CK143054",
+     "name": "양부남",
+     "person": "김혜인",
+     "role": "비서",
+     "type": "staff_added"
+    }
+   ]
+  },
+  {
    "date": "2026-12-19",
    "events": [
     {
