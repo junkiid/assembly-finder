@@ -132,10 +132,17 @@ class RunTests(unittest.TestCase):
             with self.assertRaises(u.ApiError):
                 u.run(self.rows(60), d)
 
-    def test_old_entries_pruned(self):
+    def test_old_entries_kept_forever(self):
+        # 변동 기록은 무기한 보관 (경력 조회용). 보관 기간을 정하면 그보다 오래된 것만 지운다
         entries = [{"date": "2025-01-01", "events": [{"type": "x"}]}, {"date": "2026-11-20", "events": []}]
         out = u.merge_changes(entries, [], "2026-11-28")
-        self.assertEqual([e["date"] for e in out], ["2026-11-20"])
+        self.assertEqual([e["date"] for e in out], ["2026-11-20", "2025-01-01"])
+        old, u.KEEP_DAYS = u.KEEP_DAYS, 365
+        try:
+            out = u.merge_changes(entries, [], "2026-11-28")
+            self.assertEqual([e["date"] for e in out], ["2026-11-20"])
+        finally:
+            u.KEEP_DAYS = old
 
     def test_parse_api_error_and_pages(self):
         with self.assertRaises(u.ApiError):

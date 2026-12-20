@@ -11,7 +11,7 @@
 
 만드는 파일 (docs/data/):
     members.json  현재 명단 (의원별 정당·사무실·선거구·직책·위원회·보좌진)
-    changes.json  날짜별 변동 내역 (최근 365일, 최신순)
+    changes.json  날짜별 변동 내역 (무기한 보관, 최신순) — 이름별 경력 조회에 쓴다
     meta.json     마지막 갱신 시각, 인원 수
     photos.json   의원 사진 목록 (원본 주소·버전). 사진 파일은 docs/photos/<의원코드>.jpg (가로 240px로 줄여 저장)
 """
@@ -34,7 +34,7 @@ ENDPOINT = f"https://open.assembly.go.kr/portal/openapi/{SERVICE}"
 KST = timezone(timedelta(hours=9))
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(ROOT, "docs", "data")
-KEEP_DAYS = 365
+KEEP_DAYS = None   # 변동 기록 보관 기간(일). None = 무기한 (2026-12-20부터, 경력 조회용)
 ROLES = ("보좌관", "비서관", "비서")
 SCALAR_FIELDS = (("party", "정당"), ("role", "직책"), ("office", "사무실"), ("district", "선거구"))
 USER_AGENT = (
@@ -273,8 +273,9 @@ def merge_changes(entries, events, today):
                 if k not in seen:
                     today_entry["events"].append(e)
                     seen.add(k)
-    cutoff = (datetime.strptime(today, "%Y-%m-%d") - timedelta(days=KEEP_DAYS)).strftime("%Y-%m-%d")
-    entries = [e for e in entries if e["date"] >= cutoff]
+    if KEEP_DAYS:
+        cutoff = (datetime.strptime(today, "%Y-%m-%d") - timedelta(days=KEEP_DAYS)).strftime("%Y-%m-%d")
+        entries = [e for e in entries if e["date"] >= cutoff]
     entries.sort(key=lambda e: e["date"], reverse=True)
     return entries
 

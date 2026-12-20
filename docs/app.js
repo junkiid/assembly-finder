@@ -914,7 +914,7 @@ function areaTag(hits, text) {
 }
 
 /* ---------- 보좌진 경력 (쌓인 기록으로 이름별 근무 이력) ----------
-   기록: 변동 기록(1년) + 퇴직자 보관(무기한) + 지금 명단. 이름이 같은 다른 사람일 수 있다. */
+   기록: 변동 기록(무기한) + 퇴직자 보관(무기한) + 지금 명단. 이름이 같은 다른 사람일 수 있다. */
 let carFor = null, carIdx = null, carStart = '';
 function careerIndex() {
   if (carFor === changes && carIdx) return carIdx;
@@ -939,7 +939,7 @@ function careerIndex() {
       else if (e.type === 'staff_role_changed') { const st = find(e.person, e.code) || open(e.person, e.code, e.name, e.from_role, null); st.notes.push(d.date + ' ' + rl(e.from_role) + ' → ' + rl(e.to_role)); st.role = e.to_role; }
     });
   });
-  // 1년이 지나 변동 기록에서 빠진 퇴직 기록
+  // 변동 기록에 없는 퇴직 기록 (예전에 1년 보관하던 시절에 지워진 것 등)
   departed.forEach((r) => { if (!rmSeen[r.person + '|' + r.code + '|' + r.date]) close(r.person, r.code, r.name, r.role, r.date); });
   // 지금 명단: 열린 기록이 없으면 '기록 시작 전부터'
   staffIdx.forEach((e) => { const st = find(e.name, e.m.code) || open(e.name, e.m.code, e.m.name, e.role, null); st.role = e.role; st.current = true; });
@@ -1426,7 +1426,11 @@ function changesHtml() {
     + '<p class="hint" style="margin:0 0 12px">' + (meta.updatedAt ? '마지막 갱신 ' + esc(fmtTime(meta.updatedAt)) + '. ' : '')
     + '매일 새벽 2시~3시 사이 전날과 비교해 달라진 점을 기록합니다.' + (meta.compareTo ? ' (기준 데이터 ' + esc(meta.compareTo.slice(0, 16).replace('T', ' ')) + ')' : '') + '</p>';
   let shownDays = 0;
+  // 변동 기록은 무기한 보관하지만, 안내 화면은 최근 1년만 보여 준다 (오래된 기록은 경력 조회에서 씀)
+  const d0 = new Date(); d0.setFullYear(d0.getFullYear() - 1);
+  const since = d0.getFullYear() + '-' + String(d0.getMonth() + 1).padStart(2, '0') + '-' + String(d0.getDate()).padStart(2, '0');
   changes.forEach((day, i) => {
+    if (day.date < since) return;
     const evs = groupCommittees(day.events).filter((e) => !chgOnly || evKeys(e).some(isKnown));
     if (!evs.length) return;
     shownDays++;
