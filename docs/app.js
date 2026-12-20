@@ -25,6 +25,7 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* 저
 let members = [], staffIdx = [], memberById = {}, validKeys = {}, meta = {}, changes = [], departed = [], districtAreas = {}, assemblyLinks = {};
 let mode = lsGet(LS_MODE) === 'team' ? 'team' : 'personal';
 let query = '', party = '', committee = '', lastQuery = '', chgOnly = false, showChanges = false;
+let sbFailed = false;   // 로그인 서버 연결 실패 (로그인 전 화면을 '불러오는 중'에서 안내로)
 let sb = null, me = null, authOpen = false, authMsg = '', inited = false, lastEmail = '';
 let myMarks = new Set(), myMemos = {}, othersMarks = [], profiles = {}, kmap = {};
 // 관리자: Supabase의 admins 표에 등록된 계정. 관리자 모드를 켰을 때만 남의 ★·등록자 기록을 지우는 버튼이 보인다.
@@ -638,10 +639,14 @@ async function onSession(session) {
     const wasIn = !!me;
     me = null; meetings = []; mtOk = false; othersMarks = []; profiles = {}; phones = {}; regs = {}; teamMemos = {}; tmOk = false; tmEdit = null; tmOpen = new Set(); admins = new Set(); adminOn = false; editPhoneKey = ''; importState = null;
     if (wasIn) useLocalCache();
+    await loadRoster();   // 로그아웃: 명단을 화면에서 지운다
     rebuildKmap();
     if (mode === 'team') mode = 'personal';
   } else {
     me = { uid, email: (session.user && session.user.email) || '' };
+    await loadRoster();
+    { const ops = planMoves(myMarks); if (ops.length) { applyMoves(ops, myMarks, myMemos); cacheWrite(); }
+    }
     await loadRemote();
     if (!profiles[uid]) { authOpen = true; authMsg = '팀원에게 보일 이름을 정해 주세요.'; }
     else { authOpen = false; authMsg = ''; }
@@ -754,22 +759,33 @@ function setMembers(list) {
   validKeys = {}; members.forEach((m) => { validKeys['m:' + m.id] = 1; }); staffIdx.forEach((e) => { validKeys[e.key] = 1; });
   updateMeta();
 }
+// 공개 자료: 갱신 시각·선거구역표·국회 홈페이지 주소 (보좌진 정보 없음)
 async function loadData() {
   try {
     const bust = '?v=' + Date.now();
     const get = (u) => fetch(u + bust, { cache: 'no-store' }).then((r) => { if (!r.ok) throw new Error(u + ' (' + r.status + ')'); return r.json(); });
-    const [m, c, t] = await Promise.all([get('data/members.json'), get('data/changes.json'), get('data/meta.json')]);
-    // 퇴직자 명단(무기한 보관): 없거나 못 읽어도 나머지 화면은 그대로 동작
-    try { const dp = await get('data/departed.json'); departed = (dp && dp.entries) || []; } catch (err) { departed = []; }
+    const t = await get('data/meta.json');
     // 선거구역표(선거구별 행정동·읍면): 선거구 획정이 바뀔 때만 다시 만드는 고정 자료
     try { const da = await get('data/districts.json'); districtAreas = (da && da.districts) || {}; } catch (err) { districtAreas = {}; }
     try { const al = await get('data/assembly_links.json'); assemblyLinks = (al && al.links) || {}; } catch (err) { assemblyLinks = {}; }
-    meta = t || {}; changes = (c && c.entries) || [];
-    setMembers(Array.isArray(m) ? m : []);
+    meta = t || {};
   } catch (e) {
     setStatus('데이터를 불러오지 못했습니다: ' + e.message, true);
-    setMembers([]);
   }
+}
+// 팀 전용 자료: 의원·보좌진 명단, 변동 내역, 퇴직 보관 — Supabase(roster_files)에서 로그인한 팀원만 받는다
+let rosterOk = false;
+async function loadRoster() {
+  if (!sb || !me) { rosterOk = false; changes = []; departed = []; setMembers([]); return false; }
+  const r = await sb.from('roster_files').select('name,data');
+  if (r.error || !r.data) { rosterOk = false; setStatus('명단을 불러오지 못했습니다: ' + ((r.error && r.error.message) || '알 수 없는 오류'), true); return false; }
+  const got = {}; r.data.forEach((x) => { got[x.name] = x.data; });
+  changes = (got.changes && got.changes.entries) || [];
+  departed = (got.departed && got.departed.entries) || [];
+  setMembers(Array.isArray(got.members) ? got.members : []);
+  rosterOk = members.length > 0;
+  if (!rosterOk) setStatus('명단이 아직 준비되지 않았습니다. 잠시 후 다시 열어 주세요.', true);
+  return rosterOk;
 }
 const fmtTime = (iso) => (iso ? String(iso).replace('T', ' ').slice(0, 16) : '');
 function unseenCount() {
@@ -787,7 +803,8 @@ function updateMeta() {
   if (mode === 'team') Object.keys(kmap).forEach((k) => { if (validKeys[k] && kmap[k].length) n++; });
   else myMarks.forEach((k) => { if (validKeys[k]) n++; });
   // 줄이 바뀔 때 '내가 아는 사람 50명'처럼 한 덩어리가 중간에서 끊기지 않게 묶는다 (값은 모두 숫자·고정 문구)
-  $('#meta').innerHTML = base + (n ? ' · <span class="nw">' + (mode === 'team' ? '팀이' : '내가') + ' 아는 사람 ' + n + '명</span>' : '');
+  if (!me) { $('#meta').innerHTML = ''; }
+  else $('#meta').innerHTML = base + (n ? ' · <span class="nw">' + (mode === 'team' ? '팀이' : '내가') + ' 아는 사람 ' + n + '명</span>' : '');
   $('#updated').innerHTML = meta.updatedAt ? '<span class="nw">마지막 갱신 ' + esc(fmtTime(meta.updatedAt)) + '</span> <span class="nw">(매일 새벽 2시~3시 자동 갱신)</span>' : '';
   const u = unseenCount(), b = $('#chgBadge');
   b.hidden = !u; b.textContent = u;
@@ -896,6 +913,90 @@ function areaTag(hits, text) {
   return '<div class="sub tline"><span class="units">선거구역</span> ' + (shown.length ? shown.join(', ') : '일치') + (more > 0 ? ' <span class="units">외 ' + more + '곳</span>' : '') + '</div>';
 }
 
+/* ---------- 보좌진 경력 (쌓인 기록으로 이름별 근무 이력) ----------
+   기록: 변동 기록(1년) + 퇴직자 보관(무기한) + 지금 명단. 이름이 같은 다른 사람일 수 있다. */
+let carFor = null, carIdx = null, carStart = '';
+function careerIndex() {
+  if (carFor === changes && carIdx) return carIdx;
+  carFor = changes; carIdx = new Map();
+  const dates = changes.map((d) => d.date).concat(departed.map((d) => d.date)).filter(Boolean).sort();
+  carStart = dates[0] || '';
+  const get = (p) => { if (!carIdx.has(p)) carIdx.set(p, []); return carIdx.get(p); };
+  const open = (p, code, name, role, date) => { const st = { code, name, role, start: date, end: null, notes: [] }; get(p).push(st); return st; };
+  const find = (p, code) => { const l = get(p); for (let i = l.length - 1; i >= 0; i--) if (l[i].code === code && !l[i].end) return l[i]; return null; };
+  const close = (p, code, name, role, date) => { const st = find(p, code) || open(p, code, name, role, null); st.end = date; st.role = st.role || role; };
+  // 하루 안에서는 빠짐 → 들어옴 순서로 처리
+  const days = changes.slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const rmSeen = {};
+  days.forEach((d) => {
+    d.events.forEach((e) => {
+      if (e.type === 'staff_removed') { close(e.person, e.code, e.name, e.role, d.date); rmSeen[e.person + '|' + e.code + '|' + d.date] = 1; }
+      else if (e.type === 'staff_moved') close(e.person, e.from.code, e.from.name, e.from.role, d.date);
+    });
+    d.events.forEach((e) => {
+      if (e.type === 'staff_added') open(e.person, e.code, e.name, e.role, d.date);
+      else if (e.type === 'staff_moved') open(e.person, e.to.code, e.to.name, e.to.role, d.date).notes.push(d.date + ' ' + e.from.name + ' 의원실에서 옮겨 옴');
+      else if (e.type === 'staff_role_changed') { const st = find(e.person, e.code) || open(e.person, e.code, e.name, e.from_role, null); st.notes.push(d.date + ' ' + rl(e.from_role) + ' → ' + rl(e.to_role)); st.role = e.to_role; }
+    });
+  });
+  // 1년이 지나 변동 기록에서 빠진 퇴직 기록
+  departed.forEach((r) => { if (!rmSeen[r.person + '|' + r.code + '|' + r.date]) close(r.person, r.code, r.name, r.role, r.date); });
+  // 지금 명단: 열린 기록이 없으면 '기록 시작 전부터'
+  staffIdx.forEach((e) => { const st = find(e.name, e.m.code) || open(e.name, e.m.code, e.m.name, e.role, null); st.role = e.role; st.current = true; });
+  carIdx.forEach((l) => l.forEach((st) => { if (!st.end && !st.current) st.end = st.end || null; }));
+  return carIdx;
+}
+// 이름 하나의 근무 기록을 사람별로 나눈다: 같은 때에 두 곳에서 일한 기록은 같은 사람일 수 없다
+// (기록 시작 전부터 있던 기록은 시작일에 이미 근무 중이었던 것으로 본다)
+function careerPersons(person) {
+  const all = (careerIndex().get(person) || []).slice();
+  const t0 = (st) => st.start || '0000-00-00', t1 = (st) => (st.current || !st.end ? '9999-99-99' : st.end);
+  const overlap = (a, b) => t0(a) < t1(b) && t0(b) < t1(a);
+  all.sort((a, b) => (t0(a) < t0(b) ? -1 : t0(a) > t0(b) ? 1 : (t1(a) < t1(b) ? -1 : 1)));
+  const people = [];
+  all.forEach((st) => {
+    const p = people.find((l) => l.every((x) => !overlap(x, st)));
+    if (p) p.push(st); else people.push([st]);
+  });
+  // 지금 재직 중인 사람 먼저, 그다음 최근 기록 순
+  const last = (l) => l.reduce((m, x) => (t1(x) > m ? t1(x) : m), '');
+  return people.sort((a, b) => (b.some((x) => x.current) - a.some((x) => x.current)) || (last(b) > last(a) ? 1 : -1));
+}
+function careerCard(person, q, list0, idx, total) {
+  const list = (list0 || careerIndex().get(person) || []).slice().sort((a, b) => (!!b.current - !!a.current) || ((b.end || b.start || '') > (a.end || a.start || '') ? 1 : -1));
+  const cur = list.filter((x) => x.current), past = list.filter((x) => !x.current);
+  const when = (st) => {
+    const a = st.start ? dotDate(st.start) : dotDate(carStart) + ' 이전';
+    return st.current ? a + ' ~ 현재' : a + ' ~ ' + dotDate(st.end);
+  };
+  const line = (st) => {
+    const m = memberById[idOf(st.code)];
+    const nm = m ? '<a href="#m-' + esc(m.id) + '">' + esc(st.name) + ' 의원실</a>' : esc(st.name) + ' 의원실' + (m ? '' : ' <span class="units">(현직 아님)</span>');
+    return '<li class="' + (st.current ? 'now' : 'past') + '"><span class="cw">' + esc(when(st)) + '</span><span class="co">' + nm + (st.role ? ' · ' + esc(rl(st.role)) : '') + (st.current ? ' <span class="cnow">재직 중</span>' : '') + '</span>'
+      + (st.notes.length ? '<small>' + st.notes.map((n) => esc(n.replace(/^(\d{4})-(\d{2})-(\d{2})/, '$1.$2.$3'))).join(' · ') + '</small>' : '') + '</li>';
+  };
+  const multi = total > 1 ? '<small class="cwarn">⚠ 같은 이름의 기록이 ' + total + '명으로 나뉘었어요 (같은 기간에 다른 의원실에서 근무). 이 카드는 그중 ' + idx + '번째입니다.</small>' : '';
+  return '<div class="career"><div class="ch"><b>' + hl(person, q) + (total > 1 ? ' <span class="cdup">동명이인 ' + idx + '</span>' : '') + '</b> <span class="units">' + (cur.length ? '재직 ' + cur.length + '곳' : '현재 재직 기록 없음') + (past.length ? ' · 지난 기록 ' + past.length + '건' : '') + '</span></div>'
+    + '<ol>' + cur.concat(past).map(line).join('') + '</ol>' + multi + '</div>';
+}
+function careerSection(q) {
+  const qq = String(q || '').trim();
+  if (qq.length < 2) return '';
+  const idx = careerIndex(), names = [];
+  idx.forEach((l, p) => {
+    if (p.indexOf(qq) < 0) return;
+    const hasPast = l.some((st) => !st.current || st.start || st.notes.length);
+    if (p === qq || hasPast) names.push(p);
+  });
+  if (!names.length) return '';
+  names.sort((a, b) => (a === qq ? -1 : b === qq ? 1 : a.localeCompare(b, 'ko')));
+  const cap = 20;
+  const nPeople = names.slice(0, cap).reduce((a, p) => a + careerPersons(p).length, 0);
+  return '<h2 style="margin-top:20px">보좌진 경력 <span class="count">' + nPeople + '</span>명</h2>'
+    + '<div class="careers">' + names.slice(0, cap).map((p) => { const ps = careerPersons(p); return ps.map((l, i) => careerCard(p, qq, l, i + 1, ps.length)).join(''); }).join('') + '</div>'
+    + (names.length > cap ? '<p class="hint">' + cap + '명까지만 표시했습니다. 이름을 더 정확히 입력해 보세요.</p>' : '')
+    + '<p class="hint">' + esc(dotDate(carStart)) + '부터 매일 쌓인 명단 기준입니다. 그 전 기록은 국회에서 공개하지 않아 \'' + esc(dotDate(carStart)) + ' 이전\'으로 표시합니다. 이름만으로 묶어서, 같은 이름의 다른 사람이 섞일 수 있습니다.</p>';
+}
 function renderHome() {
   const q = query.trim(), only = $('#onlyKnown').checked, pq = parseQuery(q), tq = pq.has ? pq : null, tx = pq.text, low = tx.toLowerCase();
   let html = '';
@@ -906,7 +1007,8 @@ function renderHome() {
       .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
     const st = tq ? [] : (q || only) ? staffIdx.filter((e) => byParty(e.m) && (!only || isKnown(e.key)) && (!tx || e.name.toLowerCase().indexOf(low) >= 0)) : [];
     const cap = 100, shown = st.slice(0, cap);
-    if (!ms.length && !st.length) {
+    const car = !tq && tx ? careerSection(tx) : '';
+    if (!ms.length && !st.length && !car) {
       html = '<p class="empty">' + (q ? '"' + esc(q) + '"와 일치하는 ' : '') + (only ? '아는 ' : '') + '의원이나 보좌진이 없습니다.'
         + (only && !q ? ' 의원 상세 페이지에서 ☆를 눌러 표시하세요.' : '') + '</p>';
     } else {
@@ -915,6 +1017,7 @@ function renderHome() {
         html += '<h2 style="margin-top:20px">보좌진 <span class="count">' + st.length + '</span>건</h2><div class="grid">' + shown.map((e) => staffRow(e, q)).join('') + '</div>';
         if (st.length > cap) html += '<p class="hint">상위 ' + cap + '건만 표시했습니다. 이름을 더 길게 입력해 좁혀 보세요.</p>';
       }
+      html += car;
     }
   }
   $('#view').innerHTML = (q ? '' : alertHtml()) + html + (showChanges ? changesHtml() : '');
@@ -1377,6 +1480,16 @@ function watchChanges() {
 
 /* ---------- 라우팅·이벤트 ---------- */
 function render(keep) {
+  document.body.classList.toggle('guest', !me);
+  if (!me) {
+    $('#chgLink').hidden = true;
+    if (CFG.SUPABASE_URL && !inited && !sbFailed) { $('#view').innerHTML = '<p class="hint" style="text-align:center;margin:48px 0">불러오는 중…</p>'; return; }
+    $('#view').innerHTML = '<section class="gate"><img src="apple-touch-icon.png" alt="" width="64" height="64"><h2>팀원 전용 서비스입니다</h2>'
+      + '<p>국회의원·보좌진 명단과 팀 기록은 로그인한 팀원만 볼 수 있어요.</p>'
+      + (sb ? '<button type="button" class="btn primary" id="gateLogin">로그인</button><p class="hint">계정이 없으면 관리자에게 초대를 요청하세요.</p>'
+            : '<p class="hint">로그인 기능에 연결하지 못했습니다. 잠시 후 다시 열어 주세요.</p>') + '</section>';
+    return;
+  }
   const h = location.hash.slice(1);
   let m = null;
   if (h.indexOf('m-') === 0) { const id = h.slice(2); m = memberById[id] || null; }
@@ -1455,6 +1568,7 @@ $('#view').addEventListener('submit', (e) => {
   e.preventDefault(); savePhone(f.getAttribute('data-phone-form'), f.querySelector('input').value);
 });
 $('#view').addEventListener('click', (e) => {
+  if (e.target.id === 'gateLogin') { authOpen = true; authMsg = ''; renderAuth(); window.scrollTo(0, 0); const f = document.querySelector('#authpanel input'); if (f) f.focus(); return; }
   const tmt = e.target.closest('[data-tm-toggle]');
   if (tmt) { const c = tmt.getAttribute('data-tm-toggle'); if (tmOpen.has(c)) { tmOpen.delete(c); tmOpen.add('closed:' + c); if (tmEdit && tmEdit.code === c) tmEdit = null; } else { tmOpen.add(c); tmOpen.delete('closed:' + c); } render(true); return; }
   const tmn = e.target.closest('[data-tm-new]');
@@ -1524,7 +1638,7 @@ window.addEventListener('hashchange', () => render());
       sb = window.supabase.createClient(url, String(CFG.SUPABASE_ANON_KEY).trim(), { auth: { flowType: 'pkce', persistSession: true, detectSessionInUrl: true } });
       await initAuth();
       if (lsGet(LS_MODE) === 'team' && me) setMode('team');
-    } catch (e) { sb = null; setStatus('팀 기능에 연결하지 못했습니다: ' + e.message, true); }
+    } catch (e) { sb = null; sbFailed = true; setStatus('팀 기능에 연결하지 못했습니다: ' + e.message, true); render(); }
   }
   renderAuth();
   setInterval(pollTeam, 60000);

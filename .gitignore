@@ -1,0 +1,6 @@
+
+# 보좌진 자료는 Supabase(roster_files)에만 둔다. 매일 갱신 작업이 작업용으로만 내려받는다.
+docs/data/members.json
+docs/data/changes.json
+docs/data/departed.json
+__pycache__/

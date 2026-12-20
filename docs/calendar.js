@@ -1,4 +1,4 @@
-/* 네트워크 일정표: 앱과 같은 로그인(Supabase)과 같은 명단(data/members.json)을 쓴다.
+/* 네트워크 일정표: 앱과 같은 로그인(Supabase)과 같은 명단(Supabase roster_files 의 members)을 쓴다.
    일정은 public.meetings 표(supabase/meetings.sql)에 저장된다.
    개인 모드는 내 일정만, 팀 모드는 팀원 일정까지 보여 준다. 고치고 지우는 건 쓴 사람만. */
 (function () {
@@ -446,11 +446,18 @@ document.addEventListener('keydown', (e) => {
 });
 
 /* ---------- 시작 ---------- */
+// 의원·보좌진 명단: 공개 파일이 아니라 Supabase(roster_files)에서 로그인한 팀원만 받는다
+async function loadMembers() {
+  const r = await sb.from('roster_files').select('data').eq('name', 'members').maybeSingle();
+  if (r.error || !r.data || !Array.isArray(r.data.data)) { setStatus('의원 명단을 불러오지 못했습니다.', true); return; }
+  members = r.data.data.map((m) => { m.id = idOf(m.code); m.staff = m.staff || {}; ROLES.forEach((x) => { m.staff[x] = m.staff[x] || []; }); return m; });
+  RM = {}; members.forEach((m) => { RM[m.id] = m; });
+}
 async function onSession(session) {
   const uid = session && session.user ? session.user.id : null;
   if (uid === (me ? me.uid : null) && EV.length) return;
   me = uid ? { uid, email: session.user.email || '' } : null;
-  if (me) { app.innerHTML = '<p class="loading">일정을 불러오는 중…</p>'; await loadAll(); } else EV = [];
+  if (me) { app.innerHTML = '<p class="loading">일정을 불러오는 중…</p>'; await loadMembers(); await loadAll(); } else { EV = []; members = []; RM = {}; }
   render();
 }
 async function poll() {
@@ -463,11 +470,6 @@ async function poll() {
 }
 (async function init() {
   fetch('data/holidays.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((j) => { applyHolidays(j); if (me) render(); }).catch(() => { /* 기본값 사용 */ });
-  fetch('data/members.json', { cache: 'no-cache' }).then((r) => r.json()).then((list) => {
-    members = list.map((m) => { m.id = idOf(m.code); m.staff = m.staff || {}; ROLES.forEach((r) => { m.staff[r] = m.staff[r] || []; }); return m; });
-    RM = {}; members.forEach((m) => { RM[m.id] = m; });
-    if (me) render();
-  }).catch(() => setStatus('의원 명단을 불러오지 못했습니다.', true));
   if (CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY && window.supabase && window.supabase.createClient) {
     try {
       const url = String(CFG.SUPABASE_URL).trim().replace(/\/(auth|rest)\/v1.*$/i, '').replace(/\/+$/, '');

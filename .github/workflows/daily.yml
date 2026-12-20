@@ -30,6 +30,11 @@ jobs:
       - name: 사진 줄이기 도구 설치
         run: python3 -m pip install --quiet pillow
 
+      - name: 어제 명단 받기 (Supabase · 보좌진 자료는 공개 사이트에 두지 않음)
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python3 scripts/roster_store.py pull
+
       - name: 국회 API에서 명단 받아 어제와 비교
         env:
           ASSEMBLY_KEY: ${{ secrets.ASSEMBLY_KEY }}
@@ -42,10 +47,17 @@ jobs:
           HOLIDAY_KEY: ${{ secrets.HOLIDAY_KEY }}
         run: python3 scripts/update_holidays.py
 
+      - name: 오늘 명단 올리기 (Supabase · 로그인한 팀원만 읽기)
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python3 scripts/roster_store.py push
+
       - name: 변경된 데이터 저장
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # 보좌진 자료(members·changes·departed)는 저장소·공개 사이트에서 빼고 Supabase 에만 둔다
+          git rm --cached --ignore-unmatch -q docs/data/members.json docs/data/changes.json docs/data/departed.json
           git add docs/data docs/photos
           if git diff --cached --quiet; then
             echo "저장할 변경 없음"

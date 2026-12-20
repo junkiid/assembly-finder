@@ -408,6 +408,22 @@ header h1.brand .ttl{font-family:'Hahmlet',var(--font-name);font-weight:800;font
 .tmform input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
 .tmrow>*{min-width:0}
 
+/* 보좌진 경력 */
+.careers{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.career{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--surface)}
+.career .ch{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin-bottom:6px}
+.career .ch b{font-size:16px}
+.career ol{list-style:none;margin:0;padding:0 0 0 14px;border-left:2px solid var(--line)}
+.career li{position:relative;padding:4px 0 6px 8px;display:grid;gap:1px}
+.career li::before{content:'';position:absolute;left:-21px;top:10px;width:10px;height:10px;border-radius:50%;background:var(--surface);border:2px solid var(--muted)}
+.career li.now::before{background:var(--accent);border-color:var(--accent)}
+.career .cw{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.career .co{font-size:14px}
+.career .co a{color:inherit;text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--accent) 50%,transparent)}
+.career .cnow{font-size:11px;padding:1px 6px;border-radius:999px;background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent);margin-left:4px}
+.career small{font-size:12px;color:var(--muted)}
+.career .cdup{font-size:11px;font-weight:600;padding:1px 6px;border-radius:999px;background:#fef0c7;color:#93370d;margin-left:4px;vertical-align:middle}
+.career .cwarn{display:block;margin-top:4px;color:#b54708}
 .distbtn{font:inherit;font-weight:500;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left;border-bottom:1px dashed color-mix(in srgb,var(--accent) 55%,transparent)}
 .distbtn .caret{color:var(--accent);font-size:.8em;display:inline-block;transition:transform .15s}
 .distbtn[aria-expanded="true"] .caret{transform:rotate(180deg)}
@@ -445,3 +461,11 @@ header h1.brand .ttl{font-family:'Hahmlet',var(--font-name);font-weight:800;font
 .mrl .mrx{margin-left:auto;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;text-align:right}
 .mrd{color:inherit;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
 .mrd:hover{color:var(--accent)}
+
+/* 로그인 전 화면: 명단 없이 안내만 */
+body.guest .search,body.guest #meta,body.guest .seg,body.guest .chk-top,body.guest #netnote{display:none!important}
+.gate{max-width:420px;margin:48px auto;text-align:center;padding:32px 24px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
+.gate img{border-radius:14px}
+.gate h2{margin:14px 0 8px;font-size:22px;color:var(--ink,inherit)}
+.gate p{margin:0 0 16px;color:var(--muted)}
+.gate .btn{font-size:16px;padding:10px 28px}
