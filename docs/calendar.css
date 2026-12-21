@@ -358,3 +358,6 @@ tr.cr td .ab{width:32px;height:32px;margin:-6px -6px -6px 4px;vertical-align:mid
 .pf .fs{display:none}
 @media(max-width:640px){.pf .fl{display:none}.pf .fs{display:inline}.pf{gap:4px}.pf button{padding:0 7px;gap:3px;font-size:13px}.pf button i{width:7px;height:7px}.pf button small{font-size:11px}}
 @media print{.pf{display:none!important}}
+
+/* 달력 칸 글씨가 길면 두 줄까지 (PC 화면) */
+@media screen and (min-width:641px){.ch:not(.pr){align-items:flex-start;white-space:normal}.ch:not(.pr) i{margin-top:4px}.ch:not(.pr) b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;word-break:keep-all;overflow-wrap:anywhere}}

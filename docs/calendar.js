@@ -98,7 +98,15 @@ const evOn = (k) => visible().filter((e) => e.meet_date === k).sort((a, b) => (a
 const mine = (e) => !!me && e.user_id === me.uid;
 const whoName = (uid) => (me && uid === me.uid ? '나' : profiles[uid] || '팀원');
 const partyOf = (c) => (RM[c] ? RM[c].party : '');
-const dotC = (e) => { const o = (e.offices || [])[0], p = o && PARTY[partyOf(o.c)]; return p ? p[1] : 'var(--ink)'; };
+// 달력 칸에 대표로 보일 의원실: 필터를 골랐으면 그 분류를 먼저
+const offsBy = (e) => { const a = e.offices || []; return a.filter(passOff).concat(a.filter((o) => !passOff(o))); };
+const dotC = (e) => { const o = offsBy(e)[0], p = o && PARTY[partyOf(o.c) || o.p]; return p ? p[1] : 'var(--ink)'; };
+/* 달력 칸 글씨는 의원실은 의원 이름, 국회 외부는 회사·조직명을 붙인다(보좌진·외부 사람 이름은 제외): '강승규 면담', '삼성전자 조찬', 여럿이면 '강승규 외 1 면담'. 제목에 이미 이름이 있으면 그대로 */
+function evLabel(e, all) {
+  const ns = [...new Set(offsBy(e).flatMap((o) => (o.c === EXT ? (o.met || []).map((p) => (p.r || '').trim()).filter(Boolean) : [o.n])))], t = e.title || '';
+  if (!ns.length || t.includes(ns[0])) return t;
+  return (all ? ns.join(', ') : ns[0] + (ns.length > 1 ? ' 외 ' + (ns.length - 1) : '')) + ' ' + t;
+}
 function setStatus(t, err) { const s = $('#status'); s.textContent = t || ''; s.className = 'status' + (err ? ' err' : ''); }
 
 /* ---------- 인쇄 (A4 가로 한 장) ---------- */
@@ -121,9 +129,9 @@ function month() {
     const k = ymd(y, m, d), h = HOL[k], w = wk(k), es = evOn(k);
     const cls = ['c', w === 0 && 'sun', w === 6 && 'sat', h && 'hol', k === tk && 'today', S.sel === k && 'sel'].filter(Boolean).join(' ');
     const chips = S.printing
-      ? es.map((e) => '<span class="ch pr" style="--k:' + dotC(e) + '"><i></i><b>' + (e.meet_time ? '<em>' + esc(e.meet_time) + '</em> ' : '') + esc(e.title)
-        + ((e.offices || []).length ? ' <small>· ' + esc(e.offices.map((o) => (o.c === EXT ? (o.met || []).map((p) => p.n).join(', ') : o.n)).join(', ')) + '</small>' : '') + (mode === 'team' && !mine(e) ? ' <small>(' + esc(whoName(e.user_id)) + ')</small>' : '') + '</b></span>').join('')
-      : es.slice(0, 2).map((e) => '<span class="ch' + (mine(e) ? '' : ' o') + '" style="--k:' + dotC(e) + '"><i></i><b>' + esc(e.title) + '</b></span>').join('')
+      ? es.map((e) => '<span class="ch pr" style="--k:' + dotC(e) + '"><i></i><b>' + (e.meet_time ? '<em>' + esc(e.meet_time) + '</em> ' : '') + esc(evLabel(e, true))
+        + (mode === 'team' && !mine(e) ? ' <small>(' + esc(whoName(e.user_id)) + ')</small>' : '') + '</b></span>').join('')
+      : es.slice(0, 2).map((e) => '<span class="ch' + (mine(e) ? '' : ' o') + '" style="--k:' + dotC(e) + '" title="' + esc(evLabel(e, true)) + '"><i></i><b>' + esc(evLabel(e)) + '</b></span>').join('')
         + (es.length > 2 ? '<span class="more">+' + (es.length - 2) + '</span>' : '');
     cells += '<button class="' + cls + '" data-d="' + k + '" aria-label="' + lbl(k) + (h ? ' ' + esc(h[1]) : '') + (es.length ? ' 일정 ' + es.length + '건' : '') + '"><span class="n">' + d + '</span>'
       + (h ? '<span class="hn">' + esc(holShort(h)) + '</span>' : '') + '<span class="ev">' + chips + '</span></button>';
@@ -194,8 +202,8 @@ function search(q) {
     + '<li><button type="button" class="xadd" data-ext="' + esc(q) + '"><span>“' + esc(q) + '” 국회 외부 사람으로 추가</span><small>기업·기관·언론 등 국회 밖에서 만난 사람</small></button></li>';
 }
 function ofcBox(o) {
-  if (o.c === EXT) return '<div class="ofc"><h5><span>국회 외부<small>이름 옆 칸에 소속을 적어 두면 같은 이름끼리 구분돼요</small></span></h5><div class="xl">'
-    + o.met.map((p, i) => '<div class="xr"><b>' + esc(p.n) + '</b><input data-xorg="' + i + '" maxlength="40" placeholder="소속 (예: 삼성전자 대관팀)" value="' + esc(p.r || '') + '" aria-label="' + esc(p.n) + ' 소속">'
+  if (o.c === EXT) return '<div class="ofc"><h5><span>국회 외부<small>회사·조직명을 적으면 달력에 “삼성전자 면담”처럼 나와요</small></span></h5><div class="xl">'
+    + o.met.map((p, i) => '<div class="xr"><b>' + esc(p.n) + '</b><input data-xorg="' + i + '" maxlength="40" placeholder="회사·조직명 (예: 삼성전자)" value="' + esc(p.r || '') + '" aria-label="' + esc(p.n) + ' 소속">'
       + '<button type="button" class="ab" data-xrm="' + i + '" aria-label="' + esc(p.n) + ' 빼기">×</button></div>').join('') + '</div></div>';
   const m = RM[o.c], has = (k) => o.met.some((x) => x.k === k);
   const pill = (k, n, r) => '<label><input type="checkbox" data-o="' + esc(o.c) + '" data-p="' + esc(k) + '" data-n="' + esc(n) + '" data-r="' + esc(r) + '"' + (has(k) ? ' checked' : '') + '>' + esc(n) + '</label>';
