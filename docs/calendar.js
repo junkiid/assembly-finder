@@ -79,21 +79,32 @@ const CATS = [['dp', '더불어민주당', 'var(--dp-bg)', 'var(--dp-fg)'], ['pp
 const catOf = (o) => { if (o.c === EXT) return 'ext'; const p = partyOf(o.c) || o.p || ''; return p === '더불어민주당' ? 'dp' : p === '국민의힘' ? 'ppp' : 'etc'; };
 const evCats = (e) => new Set((e.offices || []).map(catOf));
 const PF = new Set((lsGet('cal-pf') || '').split(',').filter((c) => CATS.some((x) => x[0] === c)));
-const savePF = () => lsSet('cal-pf', [...PF].join(','));
-const passEv = (e) => !PF.size || [...evCats(e)].some((c) => PF.has(c));
+const savePF = () => { lsSet('cal-pf', [...PF].join(',')); lsSet('cal-af', [...AF].join(',')); };
+/* 참석자 필터: 일정에 체크한 대표님·담당님. 정당 필터와 함께 고르면 둘 다 맞는 일정만 */
+const ATT = [['ceo', '대표님', '#7A4B00'], ['head', '담당님', '#5B3E96']];
+const AF = new Set((lsGet('cal-af') || '').split(',').filter((c) => ATT.some((x) => x[0] === c)));
+// 휴대폰에는 참석자 필터가 없다: 저장돼 있던 선택이 안 보이는 채로 걸리지 않게 무시한다
+const PHONE = window.matchMedia('(max-width:640px)');
+const useAF = () => AF.size > 0 && !PHONE.matches;
+const attOf = (e) => e.attend || [];
+const attTags = (e) => ATT.filter((a) => attOf(e).includes(a[0])).map((a) => '<span class="att att-' + a[0] + '">' + a[1] + '</span>').join('');
+const anyF = () => PF.size > 0 || useAF();
+const clearF = () => { PF.clear(); AF.clear(); savePF(); };
+const passEv = (e) => (!PF.size || [...evCats(e)].some((c) => PF.has(c))) && (!useAF() || attOf(e).some((c) => AF.has(c)));
 const passOff = (o) => !PF.size || PF.has(catOf(o));
 const visible = () => modeEv().filter(passEv);
-function catCounts() { const n = {}; modeEv().forEach((e) => evCats(e).forEach((c) => { n[c] = (n[c] || 0) + 1; })); return n; }
+function catCounts() { const n = {}; modeEv().forEach((e) => [...evCats(e), ...attOf(e)].forEach((c) => { n[c] = (n[c] || 0) + 1; })); return n; }
 /* 일정이 없어진 분류는 고른 필터에서도 뺀다. 달력을 그리기 전에 불러야 한다 */
-function prunePF() { const n = catCounts(); let ch = false; [...PF].forEach((c) => { if (!n[c]) { PF.delete(c); ch = true; } }); if (ch) savePF(); }
+function prunePF() { const n = catCounts(); let ch = false; [PF, AF].forEach((F) => [...F].forEach((c) => { if (!n[c]) { F.delete(c); ch = true; } })); if (ch) savePF(); }
 function filterBar(off) {
-  const n = catCounts(), shown = CATS.filter((c) => n[c[0]]);
-  if (!shown.length) return '';
+  const n = catCounts(), shown = CATS.filter((c) => n[c[0]]), at = PHONE.matches ? [] : ATT.filter((c) => n[c[0]]);
+  if (!shown.length && !at.length) return '';
   const dis = off ? ' disabled' : '';   // 공휴일 탭에서는 쓸 일이 없어 흐리게만 (없애면 휴대폰에서 탭 줄이 움직인다)
-  return '<div class="pf" role="group" aria-label="정당 필터"><button type="button" data-pf=""' + dis + ' aria-pressed="' + !PF.size + '">전체</button>'
-    + shown.map((c) => '<button type="button" data-pf="' + c[0] + '"' + dis + ' aria-pressed="' + PF.has(c[0]) + '" style="--k:' + c[2] + ';--kf:' + c[3] + '" aria-label="' + c[1] + ' ' + n[c[0]] + '건"><i></i><span class="fl">' + c[1] + '</span><span class="fs">' + CSHORT[c[0]] + '</span><small>' + n[c[0]] + '</small></button>').join('') + '</div>';
+  return '<div class="pf" role="group" aria-label="일정 필터"><button type="button" data-pf=""' + dis + ' aria-pressed="' + !anyF() + '">전체</button>'
+    + shown.map((c) => '<button type="button" data-pf="' + c[0] + '"' + dis + ' aria-pressed="' + PF.has(c[0]) + '" style="--k:' + c[2] + ';--kf:' + c[3] + '" aria-label="' + c[1] + ' ' + n[c[0]] + '건"><i></i><span class="fl">' + c[1] + '</span><span class="fs">' + CSHORT[c[0]] + '</span><small>' + n[c[0]] + '</small></button>').join('')
+    + (at.length ? '<span class="pfa">' + at.map((c) => '<button type="button" data-af="' + c[0] + '"' + dis + ' aria-pressed="' + AF.has(c[0]) + '" style="--k:' + c[2] + ';--kf:#fff" aria-label="' + c[1] + ' 참석 ' + n[c[0]] + '건">' + c[1] + '<small>' + n[c[0]] + '</small></button>').join('') + '</span>' : '') + '</div>';
 }
-const pfLabel = () => (PF.size ? CATS.filter((c) => PF.has(c[0])).map((c) => c[1]).join('·') + ' 일정만' : '');
+const pfLabel = () => [CATS.filter((c) => PF.has(c[0])).map((c) => c[1]).join('·'), useAF() ? ATT.filter((c) => AF.has(c[0])).map((c) => c[1]).join('·') + ' 참석' : ''].filter(Boolean).join(' · ') + ' 일정만';
 const evOn = (k) => visible().filter((e) => e.meet_date === k).sort((a, b) => (a.meet_time || '99').localeCompare(b.meet_time || '99'));
 const mine = (e) => !!me && e.user_id === me.uid;
 const whoName = (uid) => (me && uid === me.uid ? '나' : profiles[uid] || '팀원');
@@ -114,7 +125,7 @@ const PRINT_ICON = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden=
 const pad2 = (t) => (t < 10 ? '0' : '') + t;
 function printHead(title) {
   const t = new Date();
-  return '<div class="ptitle"><b>' + esc(title) + '</b><span>' + (mode === 'team' ? '팀 전체 일정' : esc(profiles[me.uid] || '내') + ' 일정') + (PF.size ? ' · ' + esc(pfLabel()) : '') + ' · 출력 ' + t.getFullYear() + '.' + (t.getMonth() + 1) + '.' + t.getDate() + ' ' + pad2(t.getHours()) + ':' + pad2(t.getMinutes()) + '</span></div>';
+  return '<div class="ptitle"><b>' + esc(title) + '</b><span>' + (mode === 'team' ? '팀 전체 일정' : esc(profiles[me.uid] || '내') + ' 일정') + (anyF() ? ' · ' + esc(pfLabel()) : '') + ' · 출력 ' + t.getFullYear() + '.' + (t.getMonth() + 1) + '.' + t.getDate() + ' ' + pad2(t.getHours()) + ':' + pad2(t.getMinutes()) + '</span></div>';
 }
 function doPrint() { S.printing = true; render(); setTimeout(() => { try { window.print(); } catch (e) { /* 인쇄 불가 환경 */ } }, 60); }
 window.addEventListener('beforeprint', () => { if (!S.printing && me && (S.view === 'month' || S.view === 'week')) { S.printing = true; render(); } });
@@ -155,7 +166,7 @@ function evItem(e) {
       + (o.met && o.met.length ? '<div class="met">' + o.met.map((p) => '<span>' + esc(p.n) + ' <i>' + esc(p.r) + '</i></span>').join('') + '</div>' : '') + '</div>';
   }).join('');
   return '<li class="' + (S.edit === e.id ? 'on' : '') + '"><span class="t">' + esc(e.meet_time || '종일') + '</span><span class="dot" style="--k:' + dotC(e) + ';margin-top:8px"></span>'
-    + '<div class="bd"><button type="button" class="b" ' + (own ? 'data-edit="' + e.id + '" aria-label="' + esc(e.title) + ' 고치기"' : 'disabled') + '><div>' + esc(e.title) + (mode === 'team' ? '<span class="by">' + esc(whoName(e.user_id)) + '</span>' : '') + '</div>'
+    + '<div class="bd"><button type="button" class="b" ' + (own ? 'data-edit="' + e.id + '" aria-label="' + esc(e.title) + ' 고치기"' : 'disabled') + '><div>' + esc(e.title) + attTags(e) + (mode === 'team' ? '<span class="by">' + esc(whoName(e.user_id)) + '</span>' : '') + '</div>'
     + (e.place ? '<small>' + esc(e.place) + '</small>' : '') + '</button>' + offs + '</div>'
     + (own ? '<span class="acts"><button type="button" class="ab" data-edit="' + e.id + '" aria-label="고치기">✎</button><button type="button" class="ab" data-del="' + e.id + '" aria-label="지우기">×</button></span>' : '') + '</li>';
 }
@@ -163,13 +174,14 @@ function day() {
   const k = S.sel, h = HOL[k], es = evOn(k), dr = S.draft || {}, ed = S.edit && EV.find((x) => x.id === S.edit);
   const list = es.map(evItem).join('');
   return '<div class="box"><h3>' + lbl(k) + '</h3>' + (h ? '<span class="badge">' + esc(holName(h)) + '</span>' : '')
-    + (es.length ? '<ul class="el">' + list + '</ul>' : '<p class="empty">' + (PF.size && modeEv().some((e) => e.meet_date === k) ? '이날은 고른 필터에 맞는 일정이 없어요.' : mode === 'team' ? '이날 팀 일정이 없어요.' : '이날 내 일정이 없어요.') + '</p>')
+    + (es.length ? '<ul class="el">' + list + '</ul>' : '<p class="empty">' + (anyF() && modeEv().some((e) => e.meet_date === k) ? '이날은 고른 필터에 맞는 일정이 없어요.' : mode === 'team' ? '이날 팀 일정이 없어요.' : '이날 내 일정이 없어요.') + '</p>')
     + (tableOk ? '<form id="f">' + (ed ? '<p class="edh w">일정 고치는 중</p>' : '')
       + '<label class="w">일정<input id="f-title" required maxlength="200" placeholder="예: 오찬 미팅" value="' + esc(dr.title || '') + '"></label>'
       + (ed ? '<label>날짜<input id="f-date" type="date" value="' + esc(dr.date || k) + '"></label>' : '')
       + '<div class="' + (ed ? 'tm' : 'tm w') + '"><span>시간</span>' + timePick(dr.time || '') + '</div>'
       + '<div class="pk">의원실 · 사람<input id="f-q" autocomplete="off" placeholder="' + (members.length ? '의원·보좌진 이름, 지역, 정당으로 찾기' : '명단 불러오는 중…') + '"><ul class="res" id="res"></ul></div>'
       + (dr.offs || []).map(ofcBox).join('')
+      + '<div class="w atf" role="group" aria-label="참석"><span>참석</span>' + ATT.map((a) => '<label><input type="checkbox" data-at="' + a[0] + '"' + ((dr.attend || []).includes(a[0]) ? ' checked' : '') + '>' + a[1] + '</label>').join('') + '</div>'
       + '<label class="w">장소 · 메모<input id="f-place" maxlength="200" placeholder="예: 여의도 ○○식당" value="' + esc(dr.place || '') + '"></label>'
       + (ed ? '<button class="go"' + (busy ? ' disabled' : '') + '>고친 내용 저장</button><button type="button" class="cx" data-cancel="1">취소</button>'
         : '<button class="go"' + (busy ? ' disabled' : '') + '>' + lbl(k).split(' (')[0] + '에 추가</button>')
@@ -217,6 +229,7 @@ function syncDraft() {
   const g = (id) => { const x = document.getElementById(id); return x ? x.value : null; };
   const d = S.draft || (S.draft = {});
   ['title', 'place', 'date'].forEach((f) => { const v = g('f-' + f); if (v !== null) d[f] = v; });
+  const at = [...document.querySelectorAll('#f [data-at]')]; if (at.length) d.attend = at.filter((x) => x.checked).map((x) => x.dataset.at);
   const hh = g('f-hh'); if (hh !== null) d.time = hh ? hh + ':' + (g('f-mm') || '00') : '';
 }
 
@@ -230,7 +243,7 @@ function week() {
     const cards = es.map((e) => {
       const own = mine(e);
       return '<button type="button" class="we' + (own ? '' : ' o') + (S.edit === e.id ? ' on' : '') + '" style="--k:' + dotC(e) + '" ' + (own ? 'data-edit="' + e.id + '"' : 'data-d="' + k + '"') + '>'
-        + '<span class="wt">' + esc(e.meet_time || '종일') + (mode === 'team' ? ' · ' + esc(whoName(e.user_id)) : '') + '</span><b>' + esc(e.title) + '</b>'
+        + '<span class="wt">' + esc(e.meet_time || '종일') + (mode === 'team' ? ' · ' + esc(whoName(e.user_id)) : '') + '</span><b>' + esc(e.title) + attTags(e) + '</b>'
         + (e.offices || []).map((o) => '<span class="wo">' + (o.c === EXT ? '국회 외부' : esc(o.n) + ' 의원실' + pty(partyOf(o.c))) + '</span>'
           + (o.met && o.met.length ? '<span class="wp">' + o.met.map((p) => esc(p.n)).join(', ') + '</span>' : '')).join('')
         + (e.place ? '<span class="wp">' + esc(e.place) + '</span>' : '') + '</button>';
@@ -366,7 +379,7 @@ function setYM(y, m) { if (m < 1) { y--; m = 12; } if (m > 12) { y++; m = 1; } S
 const missing = (e) => !!e && (e.code === '42P01' || e.code === 'PGRST205' || /meetings/.test(e.message || ''));
 async function loadAll() {
   const [ev, pr, ch] = await Promise.all([
-    sb.from('meetings').select('id,user_id,meet_date,meet_time,title,place,offices').order('meet_date'),
+    sb.from('meetings').select('id,user_id,meet_date,meet_time,title,place,offices,attend').order('meet_date'),
     sb.from('profiles').select('user_id,name'),
     sb.from('custom_holidays').select('id,hol_date,name,created_by').order('hol_date'),
   ]);
@@ -380,15 +393,15 @@ async function saveForm() {
   syncDraft();
   const d = S.draft, title = (d.title || '').trim();
   if (!title || busy) return;
-  const row = { meet_date: S.edit ? (d.date || S.sel) : S.sel, meet_time: d.time || null, title, place: (d.place || '').trim(), offices: clean(d.offs) };
+  const row = { meet_date: S.edit ? (d.date || S.sel) : S.sel, meet_time: d.time || null, title, place: (d.place || '').trim(), offices: clean(d.offs), attend: d.attend || [] };
   busy = true; render();
-  const r = S.edit ? await sb.from('meetings').update(row).eq('id', S.edit).select('id,user_id,meet_date,meet_time,title,place,offices').single()
-    : await sb.from('meetings').insert(row).select('id,user_id,meet_date,meet_time,title,place,offices').single();
+  const r = S.edit ? await sb.from('meetings').update(row).eq('id', S.edit).select('id,user_id,meet_date,meet_time,title,place,offices,attend').single()
+    : await sb.from('meetings').insert(row).select('id,user_id,meet_date,meet_time,title,place,offices,attend').single();
   busy = false;
   if (r.error) { setStatus('저장하지 못했습니다: ' + r.error.message, true); render(); return; }
   setStatus('');
   EV = EV.filter((x) => x.id !== r.data.id).concat(r.data);
-  if (!passEv(r.data)) { PF.clear(); savePF(); toast('방금 저장한 일정이 보이도록 필터를 풀었어요'); }
+  if (!passEv(r.data)) { clearF(); toast('방금 저장한 일정이 보이도록 필터를 풀었어요'); }
   if (S.edit) { S.sel = r.data.meet_date; [S.y, S.m] = parts(r.data.meet_date); }
   S.edit = null; S.draft = {}; render();
 }
@@ -401,7 +414,7 @@ async function removeEv(id) {
 }
 async function undoDel() {
   const e = lastDel; lastDel = null; $('#toast').hidden = true; if (!e) return;
-  const r = await sb.from('meetings').insert({ meet_date: e.meet_date, meet_time: e.meet_time, title: e.title, place: e.place, offices: e.offices }).select('id,user_id,meet_date,meet_time,title,place,offices').single();
+  const r = await sb.from('meetings').insert({ meet_date: e.meet_date, meet_time: e.meet_time, title: e.title, place: e.place, offices: e.offices, attend: attOf(e) }).select('id,user_id,meet_date,meet_time,title,place,offices,attend').single();
   if (r.error) { setStatus('되돌리지 못했습니다: ' + r.error.message, true); return; }
   EV.push(r.data); render();
 }
@@ -413,12 +426,14 @@ $('#mPersonal').addEventListener('click', () => { mode = 'personal'; lsSet('af-m
 $('#mTeam').addEventListener('click', () => { mode = 'team'; lsSet('af-mode', mode); render(); });
 $('#undo').addEventListener('click', undoDel);
 document.addEventListener('click', (e) => {
-  const b = e.target.closest('[data-pf]'); if (!b) return;
-  const c = b.dataset.pf; if (!c) PF.clear(); else if (PF.has(c)) PF.delete(c); else PF.add(c);
+  const b = e.target.closest('[data-pf],[data-af]'); if (!b) return;
+  const F = b.dataset.af ? AF : PF, c = b.dataset.af || b.dataset.pf;
+  if (!c) clearF(); else if (F.has(c)) F.delete(c); else F.add(c);
   savePF(); render();
 });
 $('#printBtn').addEventListener('click', doPrint);
 window.addEventListener('hashchange', render);
+PHONE.addEventListener('change', () => { if (me && !S.printing) { syncDraft(); render(); } });
 window.addEventListener('popstate', render);
 app.addEventListener('click', (e) => {
   const t = e.target.closest('[data-print],[data-hdel],[data-d],[data-wstep],[data-step],[data-today],[data-ystep],[data-go],[data-del],[data-edit],[data-cancel],[data-pick],[data-ext],[data-xrm],[data-rmo],[data-jump]');
@@ -436,7 +451,7 @@ app.addEventListener('click', (e) => {
   else if (ds.edit) {
     const x = EV.find((y) => y.id === Number(ds.edit)); if (!x || !mine(x)) return;
     S.sel = x.meet_date; [S.y, S.m] = parts(x.meet_date);
-    S.edit = x.id; S.draft = { title: x.title, time: x.meet_time || '', place: x.place || '', date: x.meet_date, offs: clean(x.offices) };
+    S.edit = x.id; S.draft = { title: x.title, time: x.meet_time || '', place: x.place || '', date: x.meet_date, offs: clean(x.offices), attend: attOf(x).slice() };
     render(); const f = $('#f-title'); if (f) { f.focus(); f.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
   }
   else if (ds.cancel) { S.edit = null; S.draft = {}; render(); }
@@ -471,7 +486,7 @@ app.addEventListener('input', (e) => {
 app.addEventListener('change', (e) => {
   const t = e.target;
   if (t.id === 'f-hh') { const mmSel = $('#f-mm'); if (mmSel) mmSel.disabled = !t.value; syncDraft(); return; }
-  if (t.id === 'f-mm') { syncDraft(); return; }
+  if (t.id === 'f-mm' || t.dataset.at) { syncDraft(); return; }
   if (!t.dataset.p) return;
   const o = (S.draft.offs || []).find((x) => x.c === t.dataset.o); if (!o) return;
   o.met = o.met.filter((x) => x.k !== t.dataset.p);
@@ -502,7 +517,7 @@ async function onSession(session) {
 }
 async function poll() {
   if (!sb || !me || busy || S.edit || document.visibilityState !== 'visible') return;
-  const sig = () => JSON.stringify([EV.map((e) => [e.id, e.meet_date, e.title, e.meet_time, e.place, e.offices]), CH.map((c) => [c.id, c.hol_date, c.name])]);
+  const sig = () => JSON.stringify([EV.map((e) => [e.id, e.meet_date, e.title, e.meet_time, e.place, e.offices, e.attend]), CH.map((c) => [c.id, c.hol_date, c.name])]);
   const before = sig();
   if (!(await loadAll())) return;
   const a = document.activeElement;
