@@ -336,3 +336,25 @@ tr.cr td .ab{width:32px;height:32px;margin:-6px -6px -6px 4px;vertical-align:mid
 .xr b{font-size:14px;font-weight:600;color:var(--ink);white-space:nowrap}
 .xr input{min-height:40px;font-size:15px}
 .nc.ext{border-style:dashed}
+
+/* 정당 필터 */
+.pf{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pf button{flex:none;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;min-height:36px;padding:0 12px;font-size:13.5px;white-space:nowrap}
+.pf button i{width:8px;height:8px;border-radius:50%;background:var(--k)}
+.pf button small{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.pf button[aria-pressed="true"]{background:var(--k,var(--accent));border-color:var(--k,var(--accent));color:var(--kf,var(--accent-ink));font-weight:500}
+.pf button[aria-pressed="true"] i{background:currentColor}
+.pf button[aria-pressed="true"] small{color:inherit;opacity:.8}
+.pf button[data-pf=""][aria-pressed="true"]{--k:var(--accent);--kf:var(--accent-ink)}
+.pf button:disabled{opacity:.45;cursor:default}
+#fbarPc .pf{justify-content:flex-end}
+#fbarPc .pf button{min-height:34px;padding:0 10px;font-size:13px}
+#fbarMo{display:none}
+/* 휴대폰·좁은 창: 제목 줄에 다 안 들어가므로 탭 위 한 줄로 */
+@media(max-width:1080px){
+  #fbarPc{display:none}#fbarMo:not(:empty){display:block}
+  .pf{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.pf::-webkit-scrollbar{display:none}
+}
+.pf .fs{display:none}
+@media(max-width:640px){.pf .fl{display:none}.pf .fs{display:inline}.pf{gap:4px}.pf button{padding:0 7px;gap:3px;font-size:13px}.pf button i{width:7px;height:7px}.pf button small{font-size:11px}}
+@media print{.pf{display:none!important}}

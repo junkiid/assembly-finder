@@ -72,7 +72,28 @@ const S = { printing: false, view: 'month', y: qd ? parts(qd)[0] : ty, m: qd ? p
 let lastDel = null, toastTimer = 0;
 const app = $('#app');
 
-const visible = () => (mode === 'team' ? EV : EV.filter((e) => e.user_id === me.uid));
+const modeEv = () => (mode === 'team' ? EV : EV.filter((e) => e.user_id === me.uid));
+/* ---------- 정당 필터: 일정에 들어간 의원실의 정당(두 당 외는 기타정당)과 국회 외부. 일정이 있는 것만 보인다 ---------- */
+const CSHORT = { dp: '민주당', ppp: '국힘', etc: '기타', ext: '외부' };   // 휴대폰 필터 단추용 짧은 이름
+const CATS = [['dp', '더불어민주당', 'var(--dp-bg)', 'var(--dp-fg)'], ['ppp', '국민의힘', 'var(--ppp-bg)', 'var(--ppp-fg)'], ['etc', '기타정당', '#6B7280', '#fff'], ['ext', '국회 외부', 'var(--ink)', 'var(--bg)']];
+const catOf = (o) => { if (o.c === EXT) return 'ext'; const p = partyOf(o.c) || o.p || ''; return p === '더불어민주당' ? 'dp' : p === '국민의힘' ? 'ppp' : 'etc'; };
+const evCats = (e) => new Set((e.offices || []).map(catOf));
+const PF = new Set((lsGet('cal-pf') || '').split(',').filter((c) => CATS.some((x) => x[0] === c)));
+const savePF = () => lsSet('cal-pf', [...PF].join(','));
+const passEv = (e) => !PF.size || [...evCats(e)].some((c) => PF.has(c));
+const passOff = (o) => !PF.size || PF.has(catOf(o));
+const visible = () => modeEv().filter(passEv);
+function catCounts() { const n = {}; modeEv().forEach((e) => evCats(e).forEach((c) => { n[c] = (n[c] || 0) + 1; })); return n; }
+/* 일정이 없어진 분류는 고른 필터에서도 뺀다. 달력을 그리기 전에 불러야 한다 */
+function prunePF() { const n = catCounts(); let ch = false; [...PF].forEach((c) => { if (!n[c]) { PF.delete(c); ch = true; } }); if (ch) savePF(); }
+function filterBar(off) {
+  const n = catCounts(), shown = CATS.filter((c) => n[c[0]]);
+  if (!shown.length) return '';
+  const dis = off ? ' disabled' : '';   // 공휴일 탭에서는 쓸 일이 없어 흐리게만 (없애면 휴대폰에서 탭 줄이 움직인다)
+  return '<div class="pf" role="group" aria-label="정당 필터"><button type="button" data-pf=""' + dis + ' aria-pressed="' + !PF.size + '">전체</button>'
+    + shown.map((c) => '<button type="button" data-pf="' + c[0] + '"' + dis + ' aria-pressed="' + PF.has(c[0]) + '" style="--k:' + c[2] + ';--kf:' + c[3] + '" aria-label="' + c[1] + ' ' + n[c[0]] + '건"><i></i><span class="fl">' + c[1] + '</span><span class="fs">' + CSHORT[c[0]] + '</span><small>' + n[c[0]] + '</small></button>').join('') + '</div>';
+}
+const pfLabel = () => (PF.size ? CATS.filter((c) => PF.has(c[0])).map((c) => c[1]).join('·') + ' 일정만' : '');
 const evOn = (k) => visible().filter((e) => e.meet_date === k).sort((a, b) => (a.meet_time || '99').localeCompare(b.meet_time || '99'));
 const mine = (e) => !!me && e.user_id === me.uid;
 const whoName = (uid) => (me && uid === me.uid ? '나' : profiles[uid] || '팀원');
@@ -85,7 +106,7 @@ const PRINT_ICON = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden=
 const pad2 = (t) => (t < 10 ? '0' : '') + t;
 function printHead(title) {
   const t = new Date();
-  return '<div class="ptitle"><b>' + esc(title) + '</b><span>' + (mode === 'team' ? '팀 전체 일정' : esc(profiles[me.uid] || '내') + ' 일정') + ' · 출력 ' + t.getFullYear() + '.' + (t.getMonth() + 1) + '.' + t.getDate() + ' ' + pad2(t.getHours()) + ':' + pad2(t.getMinutes()) + '</span></div>';
+  return '<div class="ptitle"><b>' + esc(title) + '</b><span>' + (mode === 'team' ? '팀 전체 일정' : esc(profiles[me.uid] || '내') + ' 일정') + (PF.size ? ' · ' + esc(pfLabel()) : '') + ' · 출력 ' + t.getFullYear() + '.' + (t.getMonth() + 1) + '.' + t.getDate() + ' ' + pad2(t.getHours()) + ':' + pad2(t.getMinutes()) + '</span></div>';
 }
 function doPrint() { S.printing = true; render(); setTimeout(() => { try { window.print(); } catch (e) { /* 인쇄 불가 환경 */ } }, 60); }
 window.addEventListener('beforeprint', () => { if (!S.printing && me && (S.view === 'month' || S.view === 'week')) { S.printing = true; render(); } });
@@ -134,7 +155,7 @@ function day() {
   const k = S.sel, h = HOL[k], es = evOn(k), dr = S.draft || {}, ed = S.edit && EV.find((x) => x.id === S.edit);
   const list = es.map(evItem).join('');
   return '<div class="box"><h3>' + lbl(k) + '</h3>' + (h ? '<span class="badge">' + esc(holName(h)) + '</span>' : '')
-    + (es.length ? '<ul class="el">' + list + '</ul>' : '<p class="empty">' + (mode === 'team' ? '이날 팀 일정이 없어요.' : '이날 내 일정이 없어요.') + '</p>')
+    + (es.length ? '<ul class="el">' + list + '</ul>' : '<p class="empty">' + (PF.size && modeEv().some((e) => e.meet_date === k) ? '이날은 고른 필터에 맞는 일정이 없어요.' : mode === 'team' ? '이날 팀 일정이 없어요.' : '이날 내 일정이 없어요.') + '</p>')
     + (tableOk ? '<form id="f">' + (ed ? '<p class="edh w">일정 고치는 중</p>' : '')
       + '<label class="w">일정<input id="f-title" required maxlength="200" placeholder="예: 오찬 미팅" value="' + esc(dr.title || '') + '"></label>'
       + (ed ? '<label>날짜<input id="f-date" type="date" value="' + esc(dr.date || k) + '"></label>' : '')
@@ -284,7 +305,7 @@ async function removeHoliday(id) {
 /* ---------- 만난 사람 ---------- */
 function netAgg() {
   const O = {};
-  visible().forEach((e) => (e.offices || []).forEach((o) => {
+  visible().forEach((e) => (e.offices || []).filter(passOff).forEach((o) => {
     const x = O[o.c] || (O[o.c] = { c: o.c, n: o.n, dates: [], P: {} }); x.dates.push(e.meet_date);
     (o.met || []).forEach((p) => { const y = x.P[p.k] || (x.P[p.k] = { n: p.n, r: p.r, dates: [] }); y.dates.push(e.meet_date); });
   }));
@@ -323,7 +344,12 @@ function render() {
   $('#printBtn').hidden = !(S.view === 'month' || S.view === 'week');
   $('#mPersonal').setAttribute('aria-pressed', mode === 'personal'); $('#mTeam').setAttribute('aria-pressed', mode === 'team');
   document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.v === S.view));
+  prunePF();
   app.innerHTML = S.view === 'week' ? week() : S.view === 'year' ? year() : S.view === 'holidays' ? holidays() : S.view === 'people' ? people() : month();
+  // PC는 제목 줄 오른쪽, 휴대폰은 탭 위 (보이는 쪽은 calendar.css 가 정한다)
+  const fb = filterBar(S.view === 'holidays'), old = $('#fbarMo .pf'), sx = old ? old.scrollLeft : 0;
+  $('#fbarPc').innerHTML = fb; $('#fbarMo').innerHTML = fb;
+  const nw = $('#fbarMo .pf'); if (nw) nw.scrollLeft = sx;   // 옆으로 밀어 둔 자리 유지
 }
 const go = (v) => { const h = v === 'month' ? '' : '#' + v; if (location.hash !== h) { if (h) location.hash = h; else history.pushState(null, '', location.pathname); } render(); };
 function setYM(y, m) { if (m < 1) { y--; m = 12; } if (m > 12) { y++; m = 1; } S.y = y; S.m = m; if (S.sel.slice(0, 7) !== y + '-' + pad(m)) S.sel = ymd(y, m, 1); S.edit = null; S.draft = {}; render(); }
@@ -341,7 +367,7 @@ async function loadAll() {
   if (ev.error) { tableOk = !missing(ev.error); setStatus(tableOk ? '일정을 불러오지 못했습니다: ' + ev.error.message : '일정표 표가 아직 없습니다. 관리자가 supabase/meetings.sql 을 실행해야 합니다.', true); return false; }
   tableOk = true; EV = ev.data || []; return true;
 }
-const clean = (offs) => (offs || []).filter((o) => o.c !== EXT || (o.met || []).length).map((o) => ({ c: o.c, n: o.n, met: (o.met || []).map((p) => ({ k: o.c === EXT ? xKey(p.n, (p.r || '').trim()) : p.k, n: p.n, r: o.c === EXT ? (p.r || '').trim() : p.r })) }));
+const clean = (offs) => (offs || []).filter((o) => o.c !== EXT || (o.met || []).length).map((o) => ({ c: o.c, n: o.n, ...(partyOf(o.c) || o.p ? { p: partyOf(o.c) || o.p } : {}), met: (o.met || []).map((p) => ({ k: o.c === EXT ? xKey(p.n, (p.r || '').trim()) : p.k, n: p.n, r: o.c === EXT ? (p.r || '').trim() : p.r })) }));
 async function saveForm() {
   syncDraft();
   const d = S.draft, title = (d.title || '').trim();
@@ -354,6 +380,7 @@ async function saveForm() {
   if (r.error) { setStatus('저장하지 못했습니다: ' + r.error.message, true); render(); return; }
   setStatus('');
   EV = EV.filter((x) => x.id !== r.data.id).concat(r.data);
+  if (!passEv(r.data)) { PF.clear(); savePF(); toast('방금 저장한 일정이 보이도록 필터를 풀었어요'); }
   if (S.edit) { S.sel = r.data.meet_date; [S.y, S.m] = parts(r.data.meet_date); }
   S.edit = null; S.draft = {}; render();
 }
@@ -377,6 +404,11 @@ $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-
 $('#mPersonal').addEventListener('click', () => { mode = 'personal'; lsSet('af-mode', mode); render(); });
 $('#mTeam').addEventListener('click', () => { mode = 'team'; lsSet('af-mode', mode); render(); });
 $('#undo').addEventListener('click', undoDel);
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-pf]'); if (!b) return;
+  const c = b.dataset.pf; if (!c) PF.clear(); else if (PF.has(c)) PF.delete(c); else PF.add(c);
+  savePF(); render();
+});
 $('#printBtn').addEventListener('click', doPrint);
 window.addEventListener('hashchange', render);
 window.addEventListener('popstate', render);
