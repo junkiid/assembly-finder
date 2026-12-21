@@ -741,13 +741,19 @@ function setMode(m) {
 function setMembers(list) {
   members = list.map((m, i) => {
     m.staff = m.staff || {}; ROLES.forEach((r) => { m.staff[r] = m.staff[r] || []; });
+    // 보좌진 정보 비공개 의원실: 국회 명단은 비어 있지만, 마지막으로 공개된 명단을 '비공개 전 명단'으로 보여 준다
+    m.hiddenSince = '';
+    if (m.hidden && m.hidden.staff && ROLES.every((r) => !m.staff[r].length)) {
+      m.hiddenSince = m.hidden.since || '';
+      ROLES.forEach((r) => { m.staff[r] = (m.hidden.staff[r] || []).slice(); });
+    }
     m.committees = m.committees || [];
     m.id = idOf(m.code) || ('x' + i);
     return m;
   });
   memberById = {}; members.forEach((m) => { memberById[m.id] = m; });
   staffIdx = [];
-  members.forEach((m) => ROLES.forEach((r) => m.staff[r].forEach((n) => staffIdx.push({ name: n, role: r, m, key: 's:' + m.id + ':' + n }))));
+  members.forEach((m) => ROLES.forEach((r) => m.staff[r].forEach((n) => staffIdx.push({ name: n, role: r, m, key: 's:' + m.id + ':' + n, hidden: !!m.hiddenSince }))));
   const parties = {}; members.forEach((m) => { if (m.party) parties[m.party] = 1; });
   const sel = $('#party'), cur = party;
   sel.innerHTML = '<option value="">전체 정당</option>' + Object.keys(parties).sort((a, b) => a.localeCompare(b, 'ko')).map((p) => '<option>' + esc(p) + '</option>').join('');
@@ -844,7 +850,7 @@ function memberRow(m, q, tq) {
 }
 function staffRow(e, q) {
   return '<div class="rowwrap">' + rowStar(e.key) + '<a class="row" href="#m-' + esc(e.m.id) + '"><div class="staffrow"><span class="nm">' + hl(e.name, q) + '</span><span class="chip role ' + (ROLE_CLS[e.role] || '') + '">' + esc(rl(e.role)) + '</span>'
-    + knownBadge(e.key) + '</div><div class="sub">' + esc(e.m.name) + ' 의원실' + (e.m.party ? ' · ' + pty(e.m.party) : '') + (phoneOf(e.key) ? ' · <span class="telplain">' + esc(phoneOf(e.key)) + '</span>' : '') + '</div>'
+    + knownBadge(e.key) + '</div><div class="sub">' + esc(e.m.name) + ' 의원실' + (e.hidden ? ' <span class="hidtag">🔒 비공개 전 명단</span>' : '') + (e.m.party ? ' · ' + pty(e.m.party) : '') + (phoneOf(e.key) ? ' · <span class="telplain">' + esc(phoneOf(e.key)) + '</span>' : '') + '</div>'
     + knowersLine(e.key) + memoLine(e.key) + '</a></div>';
 }
 const byParty = (m) => (!party || m.party === party) && (!committee || m.committees.indexOf(committee) >= 0);
@@ -942,7 +948,7 @@ function careerIndex() {
   // 변동 기록에 없는 퇴직 기록 (예전에 1년 보관하던 시절에 지워진 것 등)
   departed.forEach((r) => { if (!rmSeen[r.person + '|' + r.code + '|' + r.date]) close(r.person, r.code, r.name, r.role, r.date); });
   // 지금 명단: 열린 기록이 없으면 '기록 시작 전부터'
-  staffIdx.forEach((e) => { const st = find(e.name, e.m.code) || open(e.name, e.m.code, e.m.name, e.role, null); st.role = e.role; st.current = true; });
+  staffIdx.forEach((e) => { const st = find(e.name, e.m.code) || open(e.name, e.m.code, e.m.name, e.role, null); st.role = e.role; st.current = true; if (e.hidden) st.notes.push(e.m.hiddenSince + ' 의원실 정보 비공개 전환 (그 뒤로는 확인 불가)'); });
   carIdx.forEach((l) => l.forEach((st) => { if (!st.end && !st.current) st.end = st.end || null; }));
   return carIdx;
 }
@@ -1026,7 +1032,10 @@ function renderHome() {
 
 function renderMember(m, keep) {
   const q = lastQuery, mk = 'm:' + m.id, mine = myMarks.has(mk);
-  const sections = ROLES.map((r) => {
+  const hiddenNote = m.hiddenSince ? '<p class="hidnote">🔒 이 의원실은 <b>' + esc(dotDate(m.hiddenSince)) + '</b>부터 국회에 보좌진 정보를 공개하지 않습니다. 아래는 <b>비공개 전 마지막으로 공개된 명단</b>이에요. 퇴직으로 처리하지 않았고, 다시 공개되면 그때 명단과 비교해 바뀐 점을 알려 드려요.</p>' : '';
+  const noStaff = !m.hiddenSince && ROLES.every((r) => !m.staff[r].length);
+  const closedNote = noStaff ? '<p class="hidnote">🔒 이 의원실은 국회에 보좌진 정보를 공개하지 않고 있어요. 공개되면 그날부터 명단과 변동을 기록해요.</p>' : '';
+  const sections = hiddenNote + closedNote + ROLES.map((r) => {
     const list = m.staff[r];
     const body = list.length ? '<div class="people">' + list.map((n) => {
       const key = 's:' + m.id + ':' + n, kn = isKnown(key), my = myMarks.has(key);
@@ -1297,6 +1306,7 @@ const memberLink = (code, name) => {
 function evKeys(e) {
   switch (e.type) {
     case 'staff_added': case 'staff_removed': case 'staff_role_changed': return ['s:' + idOf(e.code) + ':' + e.person];
+    case 'office_hidden': case 'office_visible': { const m = memberById[idOf(e.code)]; return ['m:' + idOf(e.code)].concat(m ? [].concat(...ROLES.map((r) => m.staff[r].map((n) => 's:' + m.id + ':' + n))) : []); }
     case 'staff_moved': return ['s:' + idOf(e.from.code) + ':' + e.person, 's:' + idOf(e.to.code) + ':' + e.person];
     default: return ['m:' + idOf(e.code)];
   }
@@ -1388,7 +1398,9 @@ function evView(e) {
     case 'committee_removed': return ['－ 위원회', memberLink(e.code, e.name) + ' 의원 <b>' + esc(e.committee) + '</b>에서 빠짐'];
     case 'committee_moved': return ['⇄ 위원회', memberLink(e.code, e.name) + ' 의원 위원회 이동: ' + e.from.map(esc).join(', ') + ' → <b>' + e.to.map(esc).join(', ') + '</b>'];
     case 'staff_added': return ['＋ 추가', '<b>' + esc(e.person) + '</b> (' + esc(rl(e.role)) + ') — ' + room(e.code, e.name) + '에 추가' + returnHint(e)];
-    case 'staff_removed': return ['－ 제외', '<b>' + esc(e.person) + '</b> (' + esc(rl(e.role)) + ') — ' + room(e.code, e.name) + '에서 제외'];
+    case 'staff_removed': return ['－ 제외', '<b>' + esc(e.person) + '</b> (' + esc(rl(e.role)) + ') — ' + room(e.code, e.name) + '에서 제외' + (e.while_hidden ? ' <span class="units">(정보 비공개 기간 중, 정확한 날짜 모름)</span>' : '')];
+    case 'office_hidden': return ['🔒 비공개', room(e.code, e.name) + ' <b>보좌진 정보 비공개 처리</b> — 공개돼 있던 ' + (e.count || 0) + '명은 퇴직이 아니라 확인할 수 없는 상태로 두고, 마지막 공개 명단을 그대로 보여 드려요.'];
+    case 'office_visible': return ['🔓 공개', room(e.code, e.name) + ' <b>보좌진 정보 다시 공개</b>' + (e.since ? ' (' + esc(dotDate(e.since)) + '부터 비공개였음)' : '') + ' — 지금 ' + (e.count || 0) + '명. 비공개 전 명단과 비교한 결과는 아래에 함께 적었어요.'];
     case 'staff_moved': return ['→ 이동', '<b>' + esc(e.person) + '</b>: ' + room(e.from.code, e.from.name) + ' (' + esc(rl(e.from.role)) + ') → ' + room(e.to.code, e.to.name) + ' (' + esc(rl(e.to.role)) + ')'];
     case 'staff_role_changed': return ['↻ 변경', '<b>' + esc(e.person) + '</b> — ' + room(e.code, e.name) + ' ' + esc(rl(e.from_role)) + ' → ' + esc(rl(e.to_role))];
     default: return ['변경', esc(JSON.stringify(e))];
@@ -1408,14 +1420,16 @@ function groupCommittees(events) {
   return out;
 }
 function daySummary(events) {
-  const c = { add: 0, rem: 0, mov: 0, chg: 0, cmt: 0, mem: 0 };
+  const c = { add: 0, rem: 0, mov: 0, chg: 0, cmt: 0, mem: 0, hid: 0, vis: 0 };
   events.forEach((e) => {
     if (e.type === 'staff_added') c.add++; else if (e.type === 'staff_removed') c.rem++; else if (e.type === 'staff_moved') c.mov++;
-    else if (e.type === 'staff_role_changed') c.chg++; else if (/^committee_/.test(e.type)) c.cmt++; else c.mem++;
+    else if (e.type === 'staff_role_changed') c.chg++; else if (/^committee_/.test(e.type)) c.cmt++;
+    else if (e.type === 'office_hidden') c.hid++; else if (e.type === 'office_visible') c.vis++; else c.mem++;
   });
   const parts = [];
   if (c.add) parts.push('보좌진 추가 ' + c.add); if (c.rem) parts.push('제외 ' + c.rem); if (c.mov) parts.push('이동 ' + c.mov);
   if (c.chg) parts.push('직급 변경 ' + c.chg); if (c.cmt) parts.push('위원회 변동 ' + c.cmt); if (c.mem) parts.push('의원 정보 변경 ' + c.mem);
+  if (c.hid) parts.push('정보 비공개 ' + c.hid); if (c.vis) parts.push('정보 다시 공개 ' + c.vis);
   return parts.join(' · ');
 }
 function changesHtml() {

@@ -145,8 +145,20 @@ def normalize(rows):
 
 
 # ---------------------------------------------------------------- 변동 비교
-def diff(prev, cur, out=None):
-    """어제(prev)와 오늘(cur) 명단을 비교해 변동 이벤트 목록을 돌려준다."""
+# 보좌진 정보 비공개 전환: 어제 HIDE_MIN명 이상이던 의원실이 오늘 0명이 되면 (1~2명만 보이던 의원실 포함)
+# 전원 퇴직이 아니라 '정보 비공개'로 본다. 마지막으로 공개된 명단은 members 의 hidden.staff 에 보관하고,
+# 다시 공개되면 그 명단과 비교한다.
+HIDE_MIN = 1
+
+
+def staff_total(m):
+    return sum(len(m["staff"].get(r, [])) for r in ROLES)
+
+
+def diff(prev, cur, out=None, today=None):
+    """어제(prev)와 오늘(cur) 명단을 비교해 변동 이벤트 목록을 돌려준다.
+
+    비공개 상태는 cur 의 의원 항목에 hidden = {since, staff} 로 이어 붙인다 (cur 를 직접 고침)."""
     pb = {m["code"]: m for m in prev}
     cb = {m["code"]: m for m in cur}
     member_events, change_events = [], []
@@ -160,8 +172,22 @@ def diff(prev, cur, out=None):
 
     removed, added = [], []  # (code, 의원이름, 직급, 보좌진이름, 의원 신규·제외 여부)
 
+    hide_events, hidden_now = [], {}
     for code in sorted(pb.keys() & cb.keys()):
         a, b = pb[code], cb[code]
+        ah = a.get("hidden")
+        if staff_total(b) == 0 and (ah or staff_total(a) >= HIDE_MIN):
+            # 비공개로 바뀜(또는 계속 비공개): 보좌진 비교를 건너뛰고 마지막 공개 명단을 이어 둔다
+            last = ah["staff"] if ah else {r: list(a["staff"][r]) for r in ROLES}
+            b["hidden"] = {"since": ah["since"] if ah else (today or ""), "staff": last}
+            hidden_now[code] = b
+            if not ah:
+                hide_events.append({"type": "office_hidden", "code": code, "name": b["name"], "count": staff_total(a)})
+        elif ah:
+            # 다시 공개: 마지막 공개 명단과 비교한다 (비공개 동안 빠진 사람은 '비공개 기간 중'으로 표시)
+            a = dict(a); a["staff"] = ah["staff"]
+            hide_events.append({"type": "office_visible", "code": code, "name": b["name"], "since": ah.get("since", ""),
+                                "count": staff_total(b)})
         for field, label in SCALAR_FIELDS:
             if a.get(field, "") != b.get(field, ""):
                 ev = {
@@ -177,12 +203,18 @@ def diff(prev, cur, out=None):
             change_events.append({"type": "committee_added", "code": code, "name": b["name"], "committee": c})
         for c in sorted(sa - sb_):
             change_events.append({"type": "committee_removed", "code": code, "name": b["name"], "committee": c})
+        if code in hidden_now:
+            # 비공개 의원실의 마지막 공개 명단: 다른 의원실에 나타나면 '이동'으로만 짝을 맞춘다 (단독으로는 기록하지 않음)
+            for role in ROLES:
+                for p in b["hidden"]["staff"][role]:
+                    removed.append((code, b["name"], role, p, "H"))
+            continue
         for role in ROLES:
             pa, pb_ = set(a["staff"][role]), set(b["staff"][role])
             for p in sorted(pb_ - pa):
                 added.append((code, b["name"], role, p, False))
             for p in sorted(pa - pb_):
-                removed.append((code, a["name"], role, p, False))
+                removed.append((code, a["name"], role, p, "V" if pb[code].get("hidden") else False))
 
     # 신규·제외 의원실의 보좌진도 '이동' 짝 맞추기에는 쓴다 (단독으로는 기록하지 않음)
     for code in sorted(cb.keys() - pb.keys()):
@@ -224,23 +256,31 @@ def diff(prev, cur, out=None):
             })
             moved_rem.add(r)
             moved_add.add(a)
+            if r[4] == "H":
+                # 비공개 의원실에서 다른 의원실로 옮긴 사람은 마지막 공개 명단에서 뺀다
+                lst = hidden_now[r[0]]["hidden"]["staff"][r[2]]
+                if r[3] in lst:
+                    lst.remove(r[3])
 
     # 3) 나머지는 단순 추가/제외 (신규·제외 의원의 보좌진은 의원 이벤트로 갈음)
     for x in sorted(added):
         if x in moved_add or x[4]:
             continue
         staff_events.append({"type": "staff_added", "code": x[0], "name": x[1], "role": x[2], "person": x[3]})
-    for x in sorted(removed):
-        if x in moved_rem or x[4]:
+    for x in sorted(removed, key=lambda t: t[:4]):
+        if x in moved_rem or x[4] in (True, "H"):
             continue
-        staff_events.append({"type": "staff_removed", "code": x[0], "name": x[1], "role": x[2], "person": x[3]})
+        ev = {"type": "staff_removed", "code": x[0], "name": x[1], "role": x[2], "person": x[3]}
+        if x[4] == "V":
+            ev["while_hidden"] = True   # 비공개 기간 중에 빠짐 (정확한 날짜는 알 수 없음)
+        staff_events.append(ev)
 
     # 퇴직자 명단용: 다른 의원실로 옮기지 않고 명단에서 빠진 보좌진 (의원이 빠진 의원실의 보좌진 포함)
     if out is not None:
         out["departed"] = [{"person": x[3], "code": x[0], "name": x[1], "role": x[2]}
-                           for x in sorted(removed) if x not in moved_rem]
+                           for x in sorted(removed, key=lambda t: t[:4]) if x not in moved_rem and x[4] != "H"]
 
-    return member_events + change_events + staff_events
+    return member_events + hide_events + change_events + staff_events
 
 
 # ---------------------------------------------------------------- 파일 입출력
@@ -406,7 +446,7 @@ def run(rows, data_dir=DATA_DIR, now=None):
 
     baseline = not prev
     out = {}
-    events = [] if baseline else diff(prev, cur, out)
+    events = [] if baseline else diff(prev, cur, out, today)
     entries = merge_changes(prev_changes, events, today)
 
     # 기준 데이터: 오늘 변동 기록이 비교한 '어제까지의 마지막 갱신' 시각.

@@ -183,5 +183,61 @@ class PhotoTests(unittest.TestCase):
             self.assertNotIn("photo", ms[2])
 
 
+class HiddenOfficeTests(unittest.TestCase):
+    def mem(self, code, name, b=(), c=(), d=()):
+        m = member(code, name)
+        m = u.normalize(m) if "HG_NM" in m else m
+        return m
+
+    def office(self, code, name, staff):
+        return {"code": code, "name": name, "party": "", "district": "", "office": "", "role": "", "eng": "", "terms": "", "units": "",
+                "committees": [], "staff": {r: list(staff.get(r, [])) for r in u.ROLES}}
+
+    def test_hide_keep_and_reopen(self):
+        R = u.ROLES
+        prev = [self.office("A", "가", {R[0]: ["갑", "을"], R[2]: ["병"]}), self.office("B", "나", {R[2]: ["정"]})]
+        cur = [self.office("A", "가", {}), self.office("B", "나", {})]
+        out = {}
+        ev = u.diff(prev, cur, out, "2026-12-22")
+        types = [e["type"] for e in ev]
+        # A(3명 → 0명): 비공개 전환. 퇴직으로 기록하지 않는다
+        self.assertIn("office_hidden", types)
+        self.assertFalse([e for e in ev if e["type"] == "staff_removed" and e["code"] == "A"])
+        self.assertEqual(cur[0]["hidden"]["since"], "2026-12-22")
+        self.assertEqual(cur[0]["hidden"]["staff"][R[0]], ["갑", "을"])
+        # B(1명 → 0명): 1명뿐이던 의원실도 비공개 전환, 퇴직 보관함에 넣지 않는다
+        self.assertEqual([e["code"] for e in ev if e["type"] == "office_hidden"], ["A", "B"])
+        self.assertFalse([e for e in ev if e["type"] == "staff_removed"])
+        self.assertEqual(out.get("departed", []), [])
+        self.assertEqual(cur[1]["hidden"]["staff"][R[2]], ["정"])
+        # 다음 날에도 비공개: 이벤트 없음, 마지막 명단 유지
+        cur2 = [self.office("A", "가", {}), self.office("B", "나", {})]
+        ev2 = u.diff(cur, cur2, {}, "2026-12-23")
+        self.assertEqual(ev2, [])
+        self.assertEqual(cur2[0]["hidden"]["since"], "2026-12-22")
+        # 다시 공개: 마지막 명단과 비교 (을은 그대로, 갑은 비공개 중 빠짐, 무가 새로 들어옴)
+        cur3 = [self.office("A", "가", {R[0]: ["을"], R[1]: ["무"], R[2]: ["병"]}), self.office("B", "나", {})]
+        out3 = {}
+        ev3 = u.diff(cur2, cur3, out3, "2027-01-05")
+        a3 = [e for e in ev3 if e.get("code") == "A"]
+        self.assertIn("office_visible", [e["type"] for e in a3])
+        rm = [e for e in a3 if e["type"] == "staff_removed"]
+        self.assertEqual([(e["person"], e.get("while_hidden")) for e in rm], [("갑", True)])
+        self.assertEqual([e["person"] for e in a3 if e["type"] == "staff_added"], ["무"])
+        self.assertNotIn("hidden", cur3[0])
+
+    def test_hidden_person_moves_elsewhere(self):
+        R = u.ROLES
+        prev = [self.office("A", "가", {}), self.office("C", "다", {R[2]: ["기"]})]
+        prev[0]["hidden"] = {"since": "2026-12-22", "staff": {R[0]: ["갑"], R[1]: [], R[2]: ["을"]}}
+        cur = [self.office("A", "가", {}), self.office("C", "다", {R[2]: ["기", "갑"]})]
+        out = {}
+        ev = u.diff(prev, cur, out, "2026-12-24")
+        mv = [e for e in ev if e["type"] == "staff_moved"]
+        self.assertEqual([(e["person"], e["from"]["code"], e["to"]["code"]) for e in mv], [("갑", "A", "C")])
+        self.assertEqual(cur[0]["hidden"]["staff"][R[0]], [])
+        self.assertEqual(out["departed"], [])
+
+
 if __name__ == "__main__":
     unittest.main()
