@@ -335,7 +335,6 @@ tr.cr td .ab{width:32px;height:32px;margin:-6px -6px -6px 4px;vertical-align:mid
 .xr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center}
 .xr b{font-size:14px;font-weight:600;color:var(--ink);white-space:nowrap}
 .xr input{min-height:40px;font-size:15px}
-.nc.ext{border-style:dashed}
 
 /* 정당 필터 */
 .pf{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
