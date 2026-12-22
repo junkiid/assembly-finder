@@ -68,7 +68,7 @@ const t0 = todayK(), [ty, tm] = parts(t0);
 // 앱 의원실 화면의 날짜 링크(calendar.html?d=YYYY-MM-DD)로 들어오면 그날을 연다
 const qd = (() => { try { const d = new URLSearchParams(location.search).get('d') || ''; return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : ''; } catch (e) { return ''; } })();
 const VIEWS = ['month', 'week', 'year', 'holidays', 'people'];
-const S = { printing: false, view: 'month', y: qd ? parts(qd)[0] : ty, m: qd ? parts(qd)[1] : tm, sel: qd || t0, draft: {}, edit: null, nq: '' };
+const S = { form: false, printing: false, view: 'month', y: qd ? parts(qd)[0] : ty, m: qd ? parts(qd)[1] : tm, sel: qd || t0, draft: {}, edit: null, nq: '' };
 let lastDel = null, toastTimer = 0;
 const app = $('#app');
 
@@ -85,6 +85,8 @@ const ATT = [['ceo', '대표님', '#7A4B00'], ['head', '담당님', '#5B3E96']];
 const AF = new Set((lsGet('cal-af') || '').split(',').filter((c) => ATT.some((x) => x[0] === c)));
 // 휴대폰에는 참석자 필터가 없다: 저장돼 있던 선택이 안 보이는 채로 걸리지 않게 무시한다
 const PHONE = window.matchMedia('(max-width:640px)');
+// 달력과 일정 목록이 위아래로 쌓이는 폭: 입력 칸은 늘 펼쳐 두지 않고 '+ 추가'·✎ 를 누를 때만 창(sheet)으로 띄운다
+const STACK = window.matchMedia('(max-width:959px)');
 const useAF = () => AF.size > 0 && !PHONE.matches;
 const attOf = (e) => e.attend || [];
 const attTags = (e) => ATT.filter((a) => attOf(e).includes(a[0])).map((a) => '<span class="att att-' + a[0] + '">' + a[1] + '</span>').join('');
@@ -171,11 +173,16 @@ function evItem(e) {
     + (own ? '<span class="acts"><button type="button" class="ab" data-edit="' + e.id + '" aria-label="고치기">✎</button><button type="button" class="ab" data-del="' + e.id + '" aria-label="지우기">×</button></span>' : '') + '</li>';
 }
 function day() {
-  const k = S.sel, h = HOL[k], es = evOn(k), dr = S.draft || {}, ed = S.edit && EV.find((x) => x.id === S.edit);
+  const k = S.sel, h = HOL[k], es = evOn(k);
   const list = es.map(evItem).join('');
-  return '<div class="box"><h3>' + lbl(k) + '</h3>' + (h ? '<span class="badge">' + esc(holName(h)) + '</span>' : '')
+  return '<div class="box"><div class="dh"><h3>' + lbl(k) + '</h3>' + (tableOk && STACK.matches ? '<button type="button" class="addb" data-add="' + k + '">+ 추가</button>' : '') + '</div>' + (h ? '<span class="badge">' + esc(holName(h)) + '</span>' : '')
     + (es.length ? '<ul class="el">' + list + '</ul>' : '<p class="empty">' + (anyF() && modeEv().some((e) => e.meet_date === k) ? '이날은 고른 필터에 맞는 일정이 없어요.' : mode === 'team' ? '이날 팀 일정이 없어요.' : '이날 내 일정이 없어요.') + '</p>')
-    + (tableOk ? '<form id="f">' + (ed ? '<p class="edh w">일정 고치는 중</p>' : '')
+    + (tableOk && !STACK.matches ? formHtml() : '')
+    + '</div>';
+}
+function formHtml() {
+  const k = S.sel, dr = S.draft || {}, ed = S.edit && EV.find((x) => x.id === S.edit);
+  return '<form id="f">' + (ed && !STACK.matches ? '<p class="edh w">일정 고치는 중</p>' : '')
       + '<label class="w">일정<input id="f-title" required maxlength="200" placeholder="예: 오찬 미팅" value="' + esc(dr.title || '') + '"></label>'
       + (ed ? '<label>날짜<input id="f-date" type="date" value="' + esc(dr.date || k) + '"></label>' : '')
       + '<div class="' + (ed ? 'tm' : 'tm w') + '"><span>시간</span>' + timePick(dr.time || '') + '</div>'
@@ -183,10 +190,25 @@ function day() {
       + (dr.offs || []).map(ofcBox).join('')
       + '<div class="w atf" role="group" aria-label="참석"><span>참석</span>' + ATT.map((a) => '<label><input type="checkbox" data-at="' + a[0] + '"' + ((dr.attend || []).includes(a[0]) ? ' checked' : '') + '>' + a[1] + '</label>').join('') + '</div>'
       + '<label class="w">장소 · 메모<input id="f-place" maxlength="200" placeholder="예: 여의도 ○○식당" value="' + esc(dr.place || '') + '"></label>'
-      + (ed ? '<button class="go"' + (busy ? ' disabled' : '') + '>고친 내용 저장</button><button type="button" class="cx" data-cancel="1">취소</button>'
+      + (ed ? '<button class="go"' + (busy ? ' disabled' : '') + '>고친 내용 저장</button><button type="button" class="cx" data-cancel="1">취소</button>' + (STACK.matches ? '<button type="button" class="dx" data-del="' + ed.id + '">이 일정 지우기</button>' : '')
         : '<button class="go"' + (busy ? ' disabled' : '') + '>' + lbl(k).split(' (')[0] + '에 추가</button>')
-      + '</form>' : '')
-    + '</div>';
+      + '</form>';
+}
+/* 휴대폰용 입력 창 */
+function sheet() {
+  if (!S.form || !STACK.matches || !tableOk || S.printing) return '';
+  const t = S.edit ? '일정 고치기' : lbl(S.sel) + ' 일정 추가';
+  return '<div class="sheet" data-shade="1"><div class="shin" role="dialog" aria-modal="true" aria-label="' + t + '"><div class="shh"><h3>' + t + '</h3><button type="button" class="ab" data-cancel="1" aria-label="닫기">×</button></div><div class="shb">' + formHtml() + '</div></div></div>';
+}
+// 새 일정을 쓰다 닫으면 적던 내용은 남겨 두고(다시 열면 이어 쓰기), 고치던 것은 버린다
+function closeForm() {
+  if (S.edit || !STACK.matches) { S.edit = null; S.draft = {}; } else syncDraft();
+  S.form = false; render();
+}
+function openForm() {
+  $('#toast').hidden = true;
+  S.form = true; render();
+  if (!S.edit) { const f = $('#f-title'); if (f && !f.value) f.focus({ preventScroll: true }); }
 }
 
 /* 시간: 24시간제, 분은 10분 단위 (예전에 넣은 10분 단위가 아닌 값은 그대로 보여 줌) */
@@ -250,13 +272,13 @@ function week() {
     }).join('');
     const cls = ['wc', w === 0 && 'sun', w === 6 && 'sat', h && 'hol', k === tk && 'today', S.sel === k && 'sel'].filter(Boolean).join(' ');
     return '<div class="' + cls + '"><button type="button" class="wh" data-d="' + k + '" aria-label="' + lbl(k) + '"><span class="wd1">' + WD[w] + '</span><span class="n">' + d + '</span>'
-      + (h ? '<span class="hn">' + esc(holShort(h)) + '</span>' : '') + '</button><div class="wl">' + (cards || '<button type="button" class="wadd" data-d="' + k + '" aria-label="' + lbl(k) + ' 일정 추가">+</button>') + '</div></div>';
+      + (h ? '<span class="hn">' + esc(holShort(h)) + '</span>' : '') + '</button><div class="wl">' + (cards && !STACK.matches ? cards : cards + '<button type="button" class="wadd" data-d="' + k + '" aria-label="' + lbl(k) + ' 일정 추가">+</button>') + '</div></div>';
   }).join('');
   const isThis = days.indexOf(tk) >= 0;
   return '<div class="mv"><section class="cal">' + printHead(parts(st)[0] + '년 ' + title + ' 주간 일정표')
     + '<div class="nav"><button class="ib" data-wstep="-7" aria-label="이전 주">‹</button><h2><span class="tl">' + title + '</span><span class="ts">' + sm + '.' + sd + ' – ' + (em !== sm ? em + '.' : '') + ed + '</span><small>' + parts(st)[0] + '</small></h2>'
     + (isThis ? '' : '<button class="tb" data-today="1">이번 주</button>') + '<button class="ib" data-wstep="7" aria-label="다음 주">›</button></div>'
-    + '<div class="wk">' + cols + '</div></section><aside class="pn">' + day() + '</aside></div>';
+    + '<div class="wk">' + cols + '</div></section>' + (STACK.matches ? '' : '<aside class="pn">' + day() + '</aside>') + '</div>';
 }
 
 /* ---------- 연간 ---------- */
@@ -366,7 +388,11 @@ function render() {
   $('#mPersonal').setAttribute('aria-pressed', mode === 'personal'); $('#mTeam').setAttribute('aria-pressed', mode === 'team');
   document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.v === S.view));
   prunePF();
+  const sh0 = $('.shb'), sy = sh0 ? sh0.scrollTop : 0;
   app.innerHTML = S.view === 'week' ? week() : S.view === 'year' ? year() : S.view === 'holidays' ? holidays() : S.view === 'people' ? people() : month();
+  const sh = S.view === 'month' || S.view === 'week' ? sheet() : '';
+  if (sh) { app.insertAdjacentHTML('beforeend', sh); $('.shb').scrollTop = sy; }
+  document.documentElement.classList.toggle('noscroll', !!sh);
   // PC는 제목 줄 오른쪽, 휴대폰은 탭 위 (보이는 쪽은 calendar.css 가 정한다)
   const fb = filterBar(S.view === 'holidays'), old = $('#fbarMo .pf'), sx = old ? old.scrollLeft : 0;
   $('#fbarPc').innerHTML = fb; $('#fbarMo').innerHTML = fb;
@@ -398,10 +424,11 @@ async function saveForm() {
   const r = S.edit ? await sb.from('meetings').update(row).eq('id', S.edit).select('id,user_id,meet_date,meet_time,title,place,offices,attend').single()
     : await sb.from('meetings').insert(row).select('id,user_id,meet_date,meet_time,title,place,offices,attend').single();
   busy = false;
-  if (r.error) { setStatus('저장하지 못했습니다: ' + r.error.message, true); render(); return; }
+  if (r.error) { setStatus('저장하지 못했습니다: ' + r.error.message, true); render(); if (S.form) toast('저장하지 못했습니다: ' + r.error.message); return; }
   setStatus('');
   EV = EV.filter((x) => x.id !== r.data.id).concat(r.data);
-  if (!passEv(r.data)) { clearF(); toast('방금 저장한 일정이 보이도록 필터를 풀었어요'); }
+  if (!passEv(r.data)) { clearF(); toast('방금 저장한 일정이 보이도록 필터를 풀었어요'); } else if (S.form) toast('일정을 저장했어요');
+  S.form = false;
   if (S.edit) { S.sel = r.data.meet_date; [S.y, S.m] = parts(r.data.meet_date); }
   S.edit = null; S.draft = {}; render();
 }
@@ -409,7 +436,7 @@ async function removeEv(id) {
   const e = EV.find((x) => x.id === id); if (!e || !mine(e)) return;
   const r = await sb.from('meetings').delete().eq('id', id);
   if (r.error) { setStatus('지우지 못했습니다: ' + r.error.message, true); return; }
-  EV = EV.filter((x) => x.id !== id); if (S.edit === id) { S.edit = null; S.draft = {}; }
+  EV = EV.filter((x) => x.id !== id); if (S.edit === id) { S.edit = null; S.draft = {}; S.form = false; }
   lastDel = e; render(); toast('일정을 지웠어요', true);
 }
 async function undoDel() {
@@ -432,16 +459,18 @@ document.addEventListener('click', (e) => {
   savePF(); render();
 });
 $('#printBtn').addEventListener('click', doPrint);
-window.addEventListener('hashchange', render);
+window.addEventListener('hashchange', () => { S.form = false; render(); });
+STACK.addEventListener('change', () => { if (me && !S.printing) { syncDraft(); S.form = !!S.edit; render(); } });
 PHONE.addEventListener('change', () => { if (me && !S.printing) { syncDraft(); render(); } });
 window.addEventListener('popstate', render);
 app.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-print],[data-hdel],[data-d],[data-wstep],[data-step],[data-today],[data-ystep],[data-go],[data-del],[data-edit],[data-cancel],[data-pick],[data-ext],[data-xrm],[data-rmo],[data-jump]');
+  const t = e.target.closest('[data-print],[data-hdel],[data-add],[data-d],[data-wstep],[data-step],[data-today],[data-ystep],[data-go],[data-del],[data-edit],[data-cancel],[data-pick],[data-ext],[data-xrm],[data-rmo],[data-jump]');
   if (!t) return;
   const ds = t.dataset;
   if (ds.print) { doPrint(); return; }
   if (ds.hdel) { removeHoliday(Number(ds.hdel)); return; }
-  if (ds.d) { if (S.edit) { S.edit = null; S.draft = {}; } S.sel = ds.d; [S.y, S.m] = parts(ds.d); render(); if (innerWidth < 960) { const p = app.querySelector('.pn'); if (p) p.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
+  if (ds.d) { if (S.edit) { S.edit = null; S.draft = {}; } S.sel = ds.d; [S.y, S.m] = parts(ds.d); if (STACK.matches && (t.classList.contains('wh') || t.classList.contains('wadd'))) openForm(); else render(); }
+  else if (ds.add) openForm();
   else if (ds.wstep) { S.sel = addDays(S.sel, Number(ds.wstep)); [S.y, S.m] = parts(S.sel); S.edit = null; S.draft = {}; render(); }
   else if (ds.step) setYM(S.y, S.m + Number(ds.step));
   else if (ds.today) { setYM(ty, tm); S.sel = todayK(); render(); }
@@ -452,9 +481,10 @@ app.addEventListener('click', (e) => {
     const x = EV.find((y) => y.id === Number(ds.edit)); if (!x || !mine(x)) return;
     S.sel = x.meet_date; [S.y, S.m] = parts(x.meet_date);
     S.edit = x.id; S.draft = { title: x.title, time: x.meet_time || '', place: x.place || '', date: x.meet_date, offs: clean(x.offices), attend: attOf(x).slice() };
+    if (STACK.matches) { openForm(); return; }
     render(); const f = $('#f-title'); if (f) { f.focus(); f.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
   }
-  else if (ds.cancel) { S.edit = null; S.draft = {}; render(); }
+  else if (ds.cancel) closeForm();
   else if (ds.ext) {
     syncDraft(); const n = ds.ext.trim().slice(0, 40); if (!n) return;
     const offs = S.draft.offs = S.draft.offs || []; let g = offs.find((o) => o.c === EXT);
@@ -474,6 +504,8 @@ app.addEventListener('click', (e) => {
   else if (ds.rmo) { syncDraft(); S.draft.offs = (S.draft.offs || []).filter((o) => o.c !== ds.rmo); render(); }
   else if (ds.jump) { S.sel = ds.jump; [S.y, S.m] = parts(ds.jump); S.edit = null; S.draft = {}; go('month'); }
 });
+// 창 바깥을 눌러 닫기: 고치는 중에는 실수로 날리지 않게 × 로만 닫는다
+app.addEventListener('click', (e) => { if (e.target.dataset.shade && !S.edit) closeForm(); });
 app.addEventListener('input', (e) => {
   const t = e.target;
   if (t.id === 'nq') { S.nq = t.value; const l = $('#nlist'); if (l) l.innerHTML = netCards(); return; }
@@ -494,6 +526,8 @@ app.addEventListener('change', (e) => {
 });
 app.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.id === 'hf') addHoliday(); else saveForm(); });
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && S.form) { closeForm(); return; }
+  if (S.form) return;
   if ((S.view !== 'month' && S.view !== 'week') || !me || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
   if (S.view === 'week' && /Arrow(Left|Right)/.test(e.key)) { S.sel = addDays(S.sel, e.key === 'ArrowLeft' ? -7 : 7); [S.y, S.m] = parts(S.sel); render(); return; }
   if (e.key === 'ArrowLeft') setYM(S.y, S.m - 1);
@@ -516,7 +550,7 @@ async function onSession(session) {
   render();
 }
 async function poll() {
-  if (!sb || !me || busy || S.edit || document.visibilityState !== 'visible') return;
+  if (!sb || !me || busy || S.edit || S.form || document.visibilityState !== 'visible') return;
   const sig = () => JSON.stringify([EV.map((e) => [e.id, e.meet_date, e.title, e.meet_time, e.place, e.offices, e.attend]), CH.map((c) => [c.id, c.hol_date, c.name])]);
   const before = sig();
   if (!(await loadAll())) return;

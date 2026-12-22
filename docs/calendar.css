@@ -373,3 +373,25 @@ form .atf label{flex:1;flex-direction:row;align-items:center;gap:8px;min-height:
 .pfa{display:inline-flex;gap:inherit;padding-left:8px;margin-left:2px;border-left:1px solid var(--line)}
 .pf .pfa button{border-radius:8px}
 #fbarPc .pf{flex-wrap:nowrap;gap:4px}#fbarPc .pf button{padding:0 8px;gap:4px}#fbarPc .pf button i{width:7px;height:7px}
+
+/* 휴대폰: 날짜 옆 '+ 추가' 와 입력 창 */
+.dh{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.addb{flex:none;min-height:44px;padding:0 16px;border:0;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-weight:600;font-size:15px}
+.noscroll,.noscroll body{overflow:hidden}
+.sheet{position:fixed;inset:0;z-index:4;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center}
+.shin{width:100%;max-width:640px;max-height:92vh;max-height:92dvh;display:flex;flex-direction:column;background:var(--surface);border-radius:18px 18px 0 0;overflow:hidden}
+.shh{flex:none;display:flex;align-items:center;justify-content:space-between;padding:10px 8px 10px 18px;border-bottom:1px solid var(--line)}
+.shh h3{margin:0;font-size:18px;font-weight:600}
+.shh .ab{width:44px;height:44px;font-size:24px}
+.shb{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:14px 18px 0}
+.shb form{margin:0;padding:0;border:0}
+.shb .go{position:sticky;bottom:calc(12px + env(safe-area-inset-bottom,0px));margin-bottom:calc(16px + env(safe-area-inset-bottom,0px));min-height:50px;box-shadow:0 10px 0 6px var(--surface),0 40px 0 6px var(--surface);z-index:1}
+.shb form>*{grid-column:1/-1}
+form input{color:var(--ink)}
+.toast:has(#undo[hidden]){padding:12px 18px}
+.shb .go:has(~.cx){position:static;margin-bottom:0;box-shadow:none}
+.shb .dx{margin-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+.dx{grid-column:1/-1;min-height:44px;border:0;background:none;color:var(--hol);font-weight:500}
+@media(max-width:959px){.el .acts{flex-direction:row;margin:-8px -10px 0 0}.el .ab{width:44px;height:44px}}
+@media(min-width:641px) and (max-width:959px){.wadd{opacity:1}}
+@media print{.sheet,.addb{display:none!important}}
