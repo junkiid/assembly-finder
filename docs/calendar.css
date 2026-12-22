@@ -395,3 +395,19 @@ form input{color:var(--ink)}
 @media(max-width:959px){.el .acts{flex-direction:row;margin:-8px -10px 0 0}.el .ab{width:44px;height:44px}}
 @media(min-width:641px) and (max-width:959px){.wadd{opacity:1}}
 @media print{.sheet,.addb{display:none!important}}
+
+/* 휴대폰: 달력 높이를 낮춰 아래 일정이 한 화면에 더 보이게 */
+@media screen and (max-width:640px){
+  .c{min-height:42px;padding:3px 2px}
+  .c .n{width:27px;height:27px}
+  .c .hn{display:none}   /* 휴일 이름은 날짜를 누르면 아래에, 그달 목록은 '공휴일' 칸에 나온다 */
+  .cal .nav{padding:6px 8px}
+  .cal .wd span{padding:4px 0}
+}
+/* ✎ × 는 제목 줄 오른쪽에 띄워, 의원실·정당 줄이 칸 전체 폭을 쓰게 */
+@media(max-width:959px){
+  .el li{position:relative}
+  .el .acts{position:absolute;top:2px;right:2px;margin:0}
+  .el .bd .b{padding-right:84px}
+}
+.mn{gap:2px 6px}.mn .pty,.mn small{margin-left:0}
