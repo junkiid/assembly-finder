@@ -95,16 +95,16 @@ const clearF = () => { PF.clear(); AF.clear(); savePF(); };
 const passEv = (e) => (!PF.size || [...evCats(e)].some((c) => PF.has(c))) && (!useAF() || attOf(e).some((c) => AF.has(c)));
 const passOff = (o) => !PF.size || PF.has(catOf(o));
 const visible = () => modeEv().filter(passEv);
-function catCounts() { const n = {}; modeEv().forEach((e) => [...evCats(e), ...attOf(e)].forEach((c) => { n[c] = (n[c] || 0) + 1; })); return n; }
+function catCounts(met) { const n = {}; modeEv().filter((e) => !met || metDone(e)).forEach((e) => [...evCats(e), ...attOf(e)].forEach((c) => { n[c] = (n[c] || 0) + 1; })); return n; }
 /* 일정이 없어진 분류는 고른 필터에서도 뺀다. 달력을 그리기 전에 불러야 한다 */
 function prunePF() { const n = catCounts(); let ch = false; [PF, AF].forEach((F) => [...F].forEach((c) => { if (!n[c]) { F.delete(c); ch = true; } })); if (ch) savePF(); }
 function filterBar(off) {
-  const n = catCounts(), shown = CATS.filter((c) => n[c[0]]), at = PHONE.matches ? [] : ATT.filter((c) => n[c[0]]);
+  const n = catCounts(S.view === 'people'), shown = CATS.filter((c) => n[c[0]] || PF.has(c[0])), at = PHONE.matches ? [] : ATT.filter((c) => n[c[0]] || AF.has(c[0]));
   if (!shown.length && !at.length) return '';
   const dis = off ? ' disabled' : '';   // 공휴일 탭에서는 쓸 일이 없어 흐리게만 (없애면 휴대폰에서 탭 줄이 움직인다)
   return '<div class="pf" role="group" aria-label="일정 필터"><button type="button" data-pf=""' + dis + ' aria-pressed="' + !anyF() + '">전체</button>'
-    + shown.map((c) => '<button type="button" data-pf="' + c[0] + '"' + dis + ' aria-pressed="' + PF.has(c[0]) + '" style="--k:' + c[2] + ';--kf:' + c[3] + '" aria-label="' + c[1] + ' ' + n[c[0]] + '건"><i></i><span class="fl">' + c[1] + '</span><span class="fs">' + CSHORT[c[0]] + '</span><small>' + n[c[0]] + '</small></button>').join('')
-    + (at.length ? '<span class="pfa">' + at.map((c) => '<button type="button" data-af="' + c[0] + '"' + dis + ' aria-pressed="' + AF.has(c[0]) + '" style="--k:' + c[2] + ';--kf:#fff" aria-label="' + c[1] + ' 참석 ' + n[c[0]] + '건">' + c[1] + '<small>' + n[c[0]] + '</small></button>').join('') + '</span>' : '') + '</div>';
+    + shown.map((c) => '<button type="button" data-pf="' + c[0] + '"' + dis + ' aria-pressed="' + PF.has(c[0]) + '" style="--k:' + c[2] + ';--kf:' + c[3] + '" aria-label="' + c[1] + ' ' + n[c[0]] + '건"><i></i><span class="fl">' + c[1] + '</span><span class="fs">' + CSHORT[c[0]] + '</span><small>' + (n[c[0]] || 0) + '</small></button>').join('')
+    + (at.length ? '<span class="pfa">' + at.map((c) => '<button type="button" data-af="' + c[0] + '"' + dis + ' aria-pressed="' + AF.has(c[0]) + '" style="--k:' + c[2] + ';--kf:#fff" aria-label="' + c[1] + ' 참석 ' + n[c[0]] + '건">' + c[1] + '<small>' + (n[c[0]] || 0) + '</small></button>').join('') + '</span>' : '') + '</div>';
 }
 const pfLabel = () => [CATS.filter((c) => PF.has(c[0])).map((c) => c[1]).join('·'), useAF() ? ATT.filter((c) => AF.has(c[0])).map((c) => c[1]).join('·') + ' 참석' : ''].filter(Boolean).join(' · ') + ' 일정만';
 const evOn = (k) => visible().filter((e) => e.meet_date === k).sort((a, b) => (a.meet_time || '99').localeCompare(b.meet_time || '99'));
@@ -346,9 +346,22 @@ async function removeHoliday(id) {
 }
 
 /* ---------- 만난 사람 ---------- */
+/* 만남으로 세는 일정: 이미 지난 것만(오늘 일정은 시작 시간이 지나면, 시간이 없으면 오늘부터), 올해와 작년 2개년.
+   같은 규칙이 app.js 의 metDone 에도 있다 */
+function metDone(e) {
+  const n = new Date(), t = ymd(n.getFullYear(), n.getMonth() + 1, n.getDate());
+  if (Number(e.meet_date.slice(0, 4)) < n.getFullYear() - 1 || e.meet_date > t) return false;
+  return e.meet_date < t || !e.meet_time || e.meet_time <= pad(n.getHours()) + ':' + pad(n.getMinutes());
+}
+const metYears = () => { const y = new Date().getFullYear(); return (y - 1) + '~' + y + '년'; };
+/* 날짜를 연도별로 묶어 최근 것부터: '2026년 12.21, 12.7' / '2025년 11.3' */
+function byYear(dates, link) {
+  const g = {}; dates.slice().sort().reverse().forEach((d) => { (g[d.slice(0, 4)] = g[d.slice(0, 4)] || []).push(link(d)); });
+  return Object.keys(g).sort().reverse().map((y) => '<span class="yr"><em>' + y + '년</em> ' + g[y].join(', ') + '</span>').join('');
+}
 function netAgg() {
   const O = {};
-  visible().forEach((e) => (e.offices || []).filter(passOff).forEach((o) => {
+  visible().filter(metDone).forEach((e) => (e.offices || []).filter(passOff).forEach((o) => {
     const x = O[o.c] || (O[o.c] = { c: o.c, n: o.n, dates: [], P: {} }); x.dates.push(e.meet_date);
     (o.met || []).forEach((p) => { const y = x.P[p.k] || (x.P[p.k] = { n: p.n, r: p.r, dates: [] }); y.dates.push(e.meet_date); });
   }));
@@ -358,21 +371,21 @@ function netAgg() {
 }
 function netCards() {
   const q = (S.nq || '').trim(), all = netAgg();
-  if (!all.length) return '<p class="empty">아직 기록이 없어요. 월간 화면에서 날짜를 누르고 의원실을 골라 만난 사람을 체크하거나, 국회 밖 사람은 이름을 적어 추가해 보세요.</p>';
+  if (!all.length) return '<p class="empty">' + metYears() + '에 지나간 만남이 아직 없어요. 일정에 의원실이나 국회 밖 사람을 넣어 두면, 그 일정이 지난 뒤 여기에 모여요.</p>';
   const list = all.filter((x) => !q || x.n.includes(q) || partyOf(x.c).includes(q) || Object.values(x.P).some((p) => p.n.includes(q) || (p.r || '').includes(q)));
   if (!list.length) return '<p class="empty">찾는 이름이 없어요.</p>';
-  const ds = (arr) => arr.map((d) => '<button type="button" class="lk" data-jump="' + d + '">' + md(d) + '</button>').join(', ');
+  const dl = (d, t) => '<button type="button" class="lk" data-jump="' + d + '">' + (t || md(d)) + '</button>';
   return list.map((x) => {
     const m = RM[x.c], ps = Object.values(x.P).sort((a, b) => b.dates.length - a.dates.length);
     return '<article class="nc' + (x.c === EXT ? ' ext' : '') + '"><h3>' + (x.c === EXT ? '국회 외부 <small>기업·기관·언론 등</small>' : '<a href="./#m-' + esc(x.c) + '">' + esc(x.n) + ' 의원실</a>') + pty(partyOf(x.c)) + (m ? '<small>' + esc(m.district) + '</small>' : '') + '</h3>'
-      + '<p class="cnt"><b>' + x.dates.length + '회</b> 만남 · 최근 ' + ds([x.last]) + '</p>'
-      + (ps.length ? '<ul class="nl">' + ps.map((p) => '<li>' + esc(p.n) + ' <small>' + esc(p.r) + '</small><span class="x">' + p.dates.length + '회 · ' + ds(p.dates) + '</span></li>').join('') + '</ul>' : '<p class="empty" style="margin:0">체크한 사람이 없어요.</p>')
+      + '<p class="cnt"><b>' + x.dates.length + '회</b> 만남 · 최근 ' + dl(x.last, x.last.slice(0, 4) + '.' + md(x.last)) + '</p>'
+      + (ps.length ? '<ul class="nl">' + ps.map((p) => '<li>' + esc(p.n) + ' <small>' + esc(p.r) + '</small><span class="x">' + p.dates.length + '회 · ' + byYear(p.dates, (d) => dl(d)) + '</span></li>').join('') + '</ul>' : '<p class="empty" style="margin:0">체크한 사람이 없어요.</p>')
       + '</article>';
   }).join('');
 }
 function people() {
   const a = netAgg(), pc = a.reduce((s, x) => s + Object.keys(x.P).length, 0);
-  return '<div class="nhd"><input id="nq" placeholder="의원실, 사람, 정당으로 찾기" value="' + esc(S.nq || '') + '"><p>' + (mode === 'team' ? '팀 전체' : '내 기록') + ' · 의원실 ' + a.filter((x) => x.c !== EXT).length + '곳 · 사람 ' + pc + '명</p></div><div class="nv" id="nlist">' + netCards() + '</div>';
+  return '<div class="nhd"><input id="nq" placeholder="의원실, 사람, 정당으로 찾기" value="' + esc(S.nq || '') + '"><p>' + (mode === 'team' ? '팀 전체' : '내 기록') + ' · 의원실 ' + a.filter((x) => x.c !== EXT).length + '곳 · 사람 ' + pc + '명<br><small>' + metYears() + '에 지나간 일정만 세요 (예정된 일정 제외)</small></p></div><div class="nv" id="nlist">' + netCards() + '</div>';
 }
 
 /* ---------- 그리기 ---------- */

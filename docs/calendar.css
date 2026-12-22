@@ -411,3 +411,9 @@ form input{color:var(--ink)}
   .el .bd .b{padding-right:84px}
 }
 .mn{gap:2px 6px}.mn .pty,.mn small{margin-left:0}
+
+/* 만난 날짜: 연도별로 한 줄씩 */
+.yr em{font-style:normal;font-weight:600;color:var(--ink)}
+.yr+.yr{display:block}
+.nc h3 .pty{margin-left:0}.nc h3 small{margin-left:0}.nc h3{gap:2px 8px}
+.nhd p small{font-size:12px}

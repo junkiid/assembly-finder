@@ -473,3 +473,7 @@ body.guest .search,body.guest #meta,body.guest .seg,body.guest .chk-top,body.gue
 /* 보좌진 정보 비공개 의원실 */
 .hidnote{margin:12px 0;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,#f79009 12%,transparent);border:1px solid color-mix(in srgb,#f79009 40%,transparent);font-size:14px;line-height:1.6}
 .hidtag{font-size:11px;padding:1px 6px;border-radius:999px;background:color-mix(in srgb,#f79009 15%,transparent);color:#b54708;white-space:nowrap}
+
+/* 만난 날짜: 연도별로 한 줄씩 */
+.yr em{font-style:normal;font-weight:600;color:var(--ink)}
+.yr+.yr{display:block}
